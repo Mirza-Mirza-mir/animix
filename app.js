@@ -1,11 +1,11 @@
-let projects=[{id:"40da42d5-65b5-42e5-9c9c-bcbce65b3499",slug:"samyy-bogatyy-chelovek-zahoruma",title:"Самый богатый человек Захорума",kind:"series",year:2026,symbol:"♛",glow:"#d6a85e",tag:"НОВИНКА",description:"История простого парня, который мечтает выбраться из бедности. Неожиданные встречи и испытания меняют его жизнь.",progress:0,cover_url:"",age_rating:"0+",status:"ongoing",genres:["Приключения"]}];
+let projects=[{id:"40da42d5-65b5-42e5-9c9c-bcbce65b3499",slug:"samyy-bogatyy-chelovek-zahoruma",title:"Самый богатый человек Захорума",kind:"series",year:2026,symbol:"♛",glow:"#d6a85e",tag:"НОВИНКА",description:"История простого парня, который мечтает выбраться из бедности. Неожиданные встречи и испытания меняют его жизнь.",progress:0,cover_url:"https://ibujqngydrjbverrdnzz.supabase.co/storage/v1/object/public/animix-images/covers/samyy-bogatyy-chelovek-zahoruma-1797682177272.png",banner_url:"https://ibujqngydrjbverrdnzz.supabase.co/storage/v1/object/public/animix-images/banners/samyy-bogatyy-chelovek-zahoruma-1797706572664-24lts.png",age_rating:"0+",status:"ongoing",genres:["Приключения"]}];
 const SUPABASE_URL="https://ibujqngydrjbverrdnzz.supabase.co";
 const SUPABASE_KEY="sb_publishable_GbigO3xUt-Nt2CvckzhUXQ_orpjh4kS";
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY)||null;
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}};
 let favorites=read("animix_favorites",[]),watchHistory=read("animix_history",[]),activeKind="series",toastTimer;
-let engagementCounts=Object.create(null),currentDetailProjectId=null,likedShowIds=Array.isArray(read("animix_liked_shows",[]))?read("animix_liked_shows",[]):[];
+let engagementCounts=Object.assign(Object.create(null),{"40da42d5-65b5-42e5-9c9c-bcbce65b3499":{likes:1,views:0}}),currentDetailProjectId=null,likedShowIds=Array.isArray(read("animix_liked_shows",[]))?read("animix_liked_shows",[]):[];
 let pendingLikeIds=new Set();
 let viewerIdCache=null,activeViewSessionId=null,activeViewStartedAt=0,activeViewHeartbeatCount=0;
 let activeVideoEpisodeId=null,videoHeartbeatTimer=null,videoSessionStarting=false,lastTrackedVideoTime=0,viewCountCompleted=false;
@@ -131,22 +131,21 @@ async function sendEngagement(payload){
 let engagementLoadSequence=0;
 async function loadEngagementCounts(shouldRender=true){
  const ids=projects.map(p=>String(p.id)).filter(id=>UUID_RE.test(id));
- if(!db||!ids.length)return;
- const requestId=++engagementLoadSequence;
+ if(!ids.length)return;
+ const query=new URLSearchParams({select:"show_id,likes_count,views_count",show_id:"in.("+ids.join(",")+")"});
  try{
-  const {data,error}=await db.from("engagement_counts")
-   .select("show_id,likes_count,views_count")
-   .in("show_id",ids);
-  if(error)throw error;
-  if(requestId!==engagementLoadSequence)return;
+  const response=await fetch(SUPABASE_URL+"/rest/v1/engagement_counts?"+query.toString(),{
+   method:"GET",
+   headers:{"apikey":SUPABASE_KEY,"Accept":"application/json"},
+   credentials:"omit",
+   cache:"no-store"
+  });
+  if(!response.ok)throw new Error("counter_read_http_"+response.status);
+  const data=await response.json();
+  if(!Array.isArray(data))throw new Error("counter_read_invalid_response");
   const next=Object.create(null);
   ids.forEach(id=>{next[id]={likes:0,views:0}});
-  (data||[]).forEach(row=>{
-   next[String(row.show_id)]={
-    likes:Number(row.likes_count||0),
-    views:Number(row.views_count||0)
-   };
-  });
+  data.forEach(row=>{next[String(row.show_id)]={likes:Number(row.likes_count||0),views:Number(row.views_count||0)}});
   engagementCounts=next;
   if(shouldRender)render();
   paintAllEngagementCounts();
