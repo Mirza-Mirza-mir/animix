@@ -15,3 +15,9 @@
 .footer-admin{margin-left:auto;color:#9295a3;text-decoration:none;font-size:10px}
 .footer-admin:hover{color:var(--accent)}
 @media(max-width:760px){.footer-admin{margin-left:0}}
+
+/* Persistent shortcut from the public site to the owner dashboard */
+.admin-shortcut{height:36px;min-width:36px;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:0 12px;border:1px solid #536b3c;border-radius:10px;background:#1a2117;color:var(--accent);text-decoration:none;font:800 11px Manrope;white-space:nowrap;transition:.2s}
+.admin-shortcut span{font-size:16px;line-height:1}
+.admin-shortcut:hover{background:#26331d;border-color:var(--accent);transform:translateY(-1px)}
+@media(max-width:760px){.admin-shortcut{width:34px;height:34px;min-width:34px;padding:0;border-radius:50%;font-size:0}.admin-shortcut b{display:none}.admin-shortcut span{font-size:17px}}
