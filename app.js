@@ -75,7 +75,7 @@ async function loadProjectEpisodes(showId){
  root.innerHTML=ordered.map(s=>'<section class="episode-season"><h3>'+escapeHtml(s.title||("Сезон "+s.season_number))+'</h3>'+s.episodes.map(ep=>{
   const details='<span class="episode-number">'+String(ep.episode_number).padStart(2,"0")+'</span><div class="episode-info"><strong>'+escapeHtml(ep.title)+'</strong><small>'+escapeHtml(ep.description||"")+(ep.duration_seconds?" · "+Math.floor(ep.duration_seconds/60)+":"+String(ep.duration_seconds%60).padStart(2,"0"):"")+'</small></div>';
   let action='<span class="episode-state">Видео не подключено</span>';
-  if(ep.video_url&&(isDirectVideoUrl(ep.video_url)||isBunnyEmbedUrl(ep.video_url)))action='<button type="button" class="episode-watch episode-watch-button" data-watch-episode="'+ep.id+'" data-video-url="'+escapeHtml(ep.video_url)+'" data-title="'+escapeHtml(ep.title)+'">Смотреть в ANIMIX ↗</button>';
+  if(ep.video_url&&(isDirectVideoUrl(ep.video_url)||isBunnyEmbedUrl(ep.video_url)||kinescopeVideoId(ep.video_url)))action='<button type="button" class="episode-watch episode-watch-button" data-watch-episode="'+ep.id+'" data-video-url="'+escapeHtml(ep.video_url)+'" data-title="'+escapeHtml(ep.title)+'">Смотреть в ANIMIX ↗</button>';
   else if(ep.video_url)action='<a class="episode-watch" href="'+escapeHtml(ep.video_url)+'" target="_blank" rel="noopener noreferrer">Открыть видео ↗</a>';
   return '<article class="episode-item">'+details+action+'</article>';
  }).join("")+'</section>').join("");
