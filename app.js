@@ -233,7 +233,7 @@ async function openEpisodePlayer(url,title,episodeId){
  activeVideoEpisodeId=String(episodeId);
  activePlayerKind=kinescopeId?"kinescope":bunnyVideo?"bunny":"native";
  activePlayerPlaying=false;activePlayerCurrentTime=0;
- $("#videoTitle").textContent=title||"Серия ANIMIX";$("#viewStatus").textContent="Просмотр засчитывается после 30 секунд воспроизведения.";
+ $("#videoTitle").textContent=title||"Серия ANIMIX";$("#viewStatus").textContent="Просмотр засчитывается после 5 секунд воспроизведения.";
  modal.classList.add("open");modal.setAttribute("aria-hidden","false");
  if(kinescopeId){
   player.pause();player.removeAttribute("src");player.load();player.classList.add("hidden");container.classList.remove("hidden");
@@ -282,7 +282,7 @@ async function openEpisodePlayer(url,title,episodeId){
   container.replaceChildren();container.classList.add("hidden");player.classList.remove("hidden");player.src=url;player.load();
   player.play().catch(()=>{$("#viewStatus").textContent="Нажми ▶, чтобы начать просмотр."});
  }
- videoHeartbeatTimer=setInterval(videoHeartbeatTick,10000);
+ videoHeartbeatTimer=setInterval(videoHeartbeatTick,1000);
 }
 async function startEpisodeViewSession(){
  if(!activeVideoEpisodeId||!db||activeViewSessionId||videoSessionStarting||viewCountCompleted)return;
@@ -297,12 +297,12 @@ async function videoHeartbeatTick(){
  if(!activeVideoEpisodeId||!episodeIsPlaying())return;
  if(!activeViewSessionId){await startEpisodeViewSession();return}
  const currentTime=currentEpisodeTime(),advanced=currentTime-lastTrackedVideoTime;
- if(advanced<7.5)return;lastTrackedVideoTime=currentTime;
+ if(advanced<0.75)return;lastTrackedVideoTime=currentTime;
  try{
   const beat=await sendEngagement({action:"heartbeat_view",session_id:activeViewSessionId});
   if(beat.heartbeat_accepted===false)return;
   activeViewHeartbeatCount=Number(beat.heartbeat_count||activeViewHeartbeatCount+1);
-  if(!viewCountCompleted&&currentTime>=30&&Date.now()-activeViewStartedAt>=30000&&activeViewHeartbeatCount>=2){
+  if(!viewCountCompleted&&currentTime>=5&&Date.now()-activeViewStartedAt>=5000&&activeViewHeartbeatCount>=2){
    const completed=await sendEngagement({action:"complete_view",session_id:activeViewSessionId});
    viewCountCompleted=!!(completed.counted||completed.reason==="already_counted_today");activeViewSessionId=null;
    if(completed.counted){$("#viewStatus").textContent="Просмотр засчитан. Спасибо!";await loadEngagementCounts(true)}
