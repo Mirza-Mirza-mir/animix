@@ -194,7 +194,7 @@ function isDirectVideoUrl(raw){
  try{const u=new URL(raw);return u.protocol==="https:"&&/\.(mp4|webm|ogg)$/i.test(u.pathname)}catch(e){return false}
 }
 function isBunnyEmbedUrl(raw){
- try{const u=new URL(raw),parts=u.pathname.split("/").filter(Boolean);return u.protocol==="https:"&&u.hostname==="iframe.mediadelivery.net"&&parts.length===3&&parts[0]==="embed"&&/^\d+$/.test(parts[1])&&UUID_RE.test(parts[2])}catch(e){return false}
+ try{const u=new URL(raw),parts=u.pathname.split("/").filter(Boolean);return u.protocol==="https:"&&u.hostname==="player.mediadelivery.net"&&parts.length===3&&parts[0]==="embed"&&/^\d+$/.test(parts[1])&&UUID_RE.test(parts[2])}catch(e){return false}
 }
 function currentEpisodeTime(){return activePlayerKind==="bunny"?activePlayerCurrentTime:($("#episodePlayer")?.currentTime||0)}
 function episodeIsPlaying(){return activePlayerKind==="bunny"?activePlayerPlaying:!!($("#episodePlayer")&&!$("#episodePlayer").paused&&!$("#episodePlayer").ended)}
