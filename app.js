@@ -419,6 +419,6 @@ async function loadProjectsFromDatabase(){
  if(zahorum){favorites=previousFavorites.map(x=>x===2?zahorum.id:x);watchHistory=previousHistory.map(x=>x===2?zahorum.id:x);save()}
  render();
  await loadEngagementCounts(true);
- if(pendingProjectSlug)restoreRoute();
+ if(currentDetailProjectId)openDetail(currentDetailProjectId,true);else if(pendingProjectSlug)restoreRoute();
 }
 render();showComments();restoreRoute();loadEngagementCounts(true);loadProjectsFromDatabase();
