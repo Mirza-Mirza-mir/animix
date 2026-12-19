@@ -1,7 +1,6 @@
 const projects=[
-{id:1,title:"Эпоха последних машин",kind:"series",genre:"Фантастика",status:"ongoing",year:2026,rating:"9.6",likes:980,symbol:"⌁",glow:"#8ebd83",tag:"НОВЫЙ ЭПИЗОД",description:"Мир, в котором машины пережили людей. Старые кланы, забытые тайны и решение, способное изменить судьбу последних роботов.",progress:62},
-{id:2,title:"Самый богатый человек Захорума",kind:"series",genre:"Приключения",status:"ongoing",year:2026,rating:"9.4",likes:870,symbol:"♛",glow:"#d6a85e",tag:"НОВИНКА",description:"История простого парня, который мечтает выбраться из бедности. Неожиданные встречи и испытания меняют его жизнь.",progress:34},
-{id:3,title:"Песчаный дракон",kind:"series",genre:"Фэнтези",status:"soon",year:2026,rating:"—",likes:0,symbol:"♢",glow:"#d5a66c",tag:"СКОРО",description:"Маленький дракон из песков отправляется навстречу большому миру, полному древней магии.",progress:0}
+{id:2,title:"Самый богатый человек Захорума",kind:"series",genre:"Приключения",status:"ongoing",year:2026,rating:"9.4",likes:870,symbol:"♛",glow:"#d6a85e",tag:"НОВИНКА",description:"История простого парня, который мечтает выбраться из бедности. Неожиданные встречи и испытания меняют его жизнь.",progress:0}
+
 ];
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}};
