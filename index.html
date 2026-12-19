@@ -52,17 +52,9 @@
           <div class="hero-index">01 <span>/</span> 04</div>
         </section>
 
-        <section class="continue-section content-section">
-          <div class="section-heading"><div><div class="section-overline">НЕ ТЕРЯЙ НИТЬ</div><h2>Продолжить просмотр</h2></div><button class="subtle-link" data-page="history">Вся история <span>→</span></button></div>
-          <div id="continueGrid" class="media-grid compact-grid"></div>
-        </section>
         <section class="content-section">
-          <div class="section-heading"><div><div class="section-overline">ВЫБИРАЙ СВОЙ МИР</div><h2>Популярное</h2></div><button class="subtle-link" data-page="catalog">Весь каталог <span>→</span></button></div>
-          <div id="popularGrid" class="media-grid"></div>
-        </section>
-        <section class="content-section">
-          <div class="section-heading"><div><div class="section-overline">СООБЩЕСТВО ВЫБИРАЕТ</div><h2>Топ по лайкам</h2></div></div>
-          <div id="topGrid" class="media-grid"></div>
+          <div class="section-heading"><div><div class="section-overline">УЖЕ НА ANIMIX</div><h2>Новинки</h2></div><button class="subtle-link" data-page="catalog">Весь каталог <span>→</span></button></div>
+          <div id="newGrid" class="media-grid"></div>
         </section>
         <section class="content-section">
           <div class="section-heading"><div><div class="section-overline">СКОРО НА ANIMIX</div><h2>Ожидаемые премьеры</h2></div></div>
@@ -72,13 +64,13 @@
 
       <section id="catalogPage" class="page">
         <div class="page-intro"><div class="section-overline">ВСЕ ИСТОРИИ В ОДНОМ МЕСТЕ</div><h1>Каталог</h1><p>Найди историю под своё настроение.</p></div>
-        <div class="filters"><div class="filter-tabs"><button class="filter-chip selected" data-kind="all">Всё</button><button class="filter-chip" data-kind="series">Мультсериалы</button><button class="filter-chip" data-kind="film">Короткометражки</button></div><select id="genreFilter"><option value="all">Все жанры</option><option>Приключения</option><option>Фантастика</option><option>Комедия</option><option>Драма</option><option>Фэнтези</option></select><select id="statusFilter"><option value="all">Любой статус</option><option value="ongoing">Выходит</option><option value="complete">Завершён</option><option value="soon">Скоро</option></select><select id="sortFilter"><option value="new">Сначала новые</option><option value="popular">По популярности</option><option value="likes">По лайкам</option></select></div>
+        <div class="filters"><div class="filter-tabs"><button class="filter-chip selected" data-kind="all">Всё</button><button class="filter-chip" data-kind="series">Мультсериалы</button><button class="filter-chip" data-kind="film">Короткометражки</button></div><select id="sortFilter"><option value="new">Сначала новые</option><option value="popular">По популярности</option></select></div>
         <div id="catalogGrid" class="media-grid catalog-grid"></div>
       </section>
 
       <section id="newsPage" class="page">
         <div class="page-intro"><div class="section-overline">БУДЬ В КУРСЕ</div><h1>Новости ANIMIX</h1><p>Премьеры, обновления и события нашего мира.</p></div>
-        <div class="news-layout"><article class="news-feature"><div class="news-image news-image-main"><span>ANIMIX / UPDATE</span></div><div class="news-meta">19 ДЕКАБРЯ 2026 · ОБНОВЛЕНИЯ</div><h2>ANIMIX начинает свою историю</h2><p>Мы готовим пространство, где авторские мультсериалы и короткометражки смогут найти своих зрителей. Следи за новостями — впереди много интересного.</p><div class="comment-area"><h3>Обсуждение</h3><div id="newsComments" class="comments"><p class="empty-note">Пока здесь тихо. Стань первым, кто оставит комментарий.</p></div><form id="commentForm"><input id="commentInput" placeholder="Написать комментарий..." maxlength="500" required><button class="primary-btn">Отправить</button></form></div></article><aside class="news-aside"><div class="aside-title">ПОСЛЕДНИЕ ОБНОВЛЕНИЯ</div><div class="news-mini"><span>01</span><div><b>Новый каталог</b><small>Удобный поиск по жанрам и статусам</small></div></div><div class="news-mini"><span>02</span><div><b>Твоя история</b><small>Продолжай просмотр на этом устройстве</small></div></div><div class="news-mini"><span>03</span><div><b>Избранное</b><small>Сохраняй проекты, которые нравятся</small></div></div></aside></div>
+        <div class="news-layout"><article class="news-feature"><div class="news-image news-image-main"><span>ANIMIX / UPDATE</span></div><div class="news-meta">19 ДЕКАБРЯ 2026 · ОБНОВЛЕНИЯ</div><h2>ANIMIX начинает свою историю</h2><p>Мы готовим пространство, где авторские мультсериалы и короткометражки смогут найти своих зрителей. Следи за новостями — впереди много интересного.</p><div class="comment-area"><h3>Обсуждение</h3><div id="newsComments" class="comments"><p class="empty-note">Пока здесь тихо. Стань первым, кто оставит комментарий.</p></div><form id="commentForm"><input id="commentInput" placeholder="Написать комментарий..." maxlength="500" required><button class="primary-btn">Отправить</button></form></div></article><aside class="news-aside"><div class="aside-title">ПОСЛЕДНИЕ ОБНОВЛЕНИЯ</div><div class="news-mini"><span>01</span><div><b>Новый каталог</b><small>Только опубликованные проекты и будущие премьеры</small></div></div><div class="news-mini"><span>02</span><div><b>Твоя история</b><small>Продолжай просмотр на этом устройстве</small></div></div><div class="news-mini"><span>03</span><div><b>Избранное</b><small>Сохраняй проекты, которые нравятся</small></div></div></aside></div>
       </section>
 
       <section id="favoritesPage" class="page"><div class="page-intro"><div class="section-overline">СОХРАНЁННОЕ</div><h1>Избранное</h1><p>Истории, к которым хочется вернуться.</p></div><div id="favoritesGrid" class="media-grid catalog-grid"></div></section>
