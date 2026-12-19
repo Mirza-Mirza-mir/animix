@@ -5,14 +5,46 @@ const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY)||null;
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}};
 let favorites=read("animix_favorites",[]),history=read("animix_history",[]),activeKind="series",toastTimer;
+let engagementCounts=Object.create(null),currentDetailProjectId=null,likedShowIds=read("animix_liked_shows",[]);
+let viewerIdCache=null,activeViewSessionId=null,activeViewStartedAt=0,activeViewHeartbeatCount=0;
+let activeVideoEpisodeId=null,videoHeartbeatTimer=null,videoSessionStarting=false,lastTrackedVideoTime=0,viewCountCompleted=false;
+const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function getViewerId(){
+ if(viewerIdCache)return viewerIdCache;
+ try{
+  const saved=localStorage.getItem("animix_viewer_id");
+  if(saved&&UUID_RE.test(saved)){viewerIdCache=saved;return saved}
+ }catch(e){}
+ let id;
+ if(globalThis.crypto?.randomUUID)id=crypto.randomUUID();
+ else{const bytes=new Uint8Array(16);crypto.getRandomValues(bytes);bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;id=[...bytes].map((b,i)=>([4,6,8,10].includes(i)? "-":"")+b.toString(16).padStart(2,"0")).join("")}
+ viewerIdCache=id;
+ try{localStorage.setItem("animix_viewer_id",id)}catch(e){}
+ return id;
+}
+function hasLikedShow(id){return likedShowIds.includes(String(id))}
 function save(){localStorage.setItem("animix_favorites",JSON.stringify(favorites));localStorage.setItem("animix_history",JSON.stringify(history))}
 function toast(msg){const el=$("#toast");el.textContent=msg;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2200)}
-function card(p,withProgress=false){const cover=p.cover_url?'<img class="poster-image" src="'+escapeHtml(p.cover_url)+'" alt="">':"";return `<article class="media-card" data-open="${p.id}"><div class="poster ${p.cover_url?"has-cover":""}" data-symbol="${p.symbol||"A"}" style="--glow:${p.glow||"#d6a85e"}">${cover}<div class="poster-art"></div><span class="poster-tag">${p.tag||"ANIMIX"}</span><button class="fav-toggle ${favorites.includes(p.id)?"saved":""}" data-fav="${p.id}" aria-label="В избранное">${favorites.includes(p.id)?"♥":"♡"}</button></div><div class="card-info"><div class="card-title-row"><h3 class="card-title">${escapeHtml(p.title)}</h3></div><div class="card-meta">${p.year} · ${p.kind==="series"?"Мультсериал":"Мультфильм"}</div>${withProgress&&p.progress?`<div class="progress"><span style="width:${p.progress}%"></span></div>`:""}</div></article>`}
+function card(p,withProgress=false){
+ const cover=p.cover_url?'<img class="poster-image" src="'+escapeHtml(p.cover_url)+'" alt="">':"";
+ const engagement=engagementCounts[String(p.id)]||{likes:0,views:0};
+ const canLike=UUID_RE.test(String(p.id));
+ const likeMarkup=canLike?`<div class="card-engagement"><button type="button" class="like-action ${hasLikedShow(p.id)?"liked":""}" data-like-show="${p.id}" aria-pressed="${hasLikedShow(p.id)}">${hasLikedShow(p.id)?"♥":"♡"} Нравится</button><span>♥ ${engagement.likes||0}</span><span>▶ ${engagement.views||0}</span></div>`:"";
+ return `<article class="media-card" data-open="${p.id}"><div class="poster ${p.cover_url?"has-cover":""}" data-symbol="${p.symbol||"A"}" style="--glow:${p.glow||"#d6a85e"}">${cover}<div class="poster-art"></div><span class="poster-tag">${p.tag||"ANIMIX"}</span><button class="fav-toggle ${favorites.includes(p.id)?"saved":""}" data-fav="${p.id}" aria-label="В избранное">${favorites.includes(p.id)?"♥":"♡"}</button></div><div class="card-info"><div class="card-title-row"><h3 class="card-title">${escapeHtml(p.title)}</h3></div><div class="card-meta">${p.year} · ${p.kind==="series"?"Мультсериал":"Мультфильм"}</div>${likeMarkup}${withProgress&&p.progress?`<div class="progress"><span style="width:${p.progress}%"></span></div>`:""}</div></article>`
+}
 function renderInto(id,items,progress=false){const el=$("#"+id);if(!el)return;el.innerHTML=items.length?items.map(p=>card(p,progress)).join(""):'<div class="empty-state">Пока здесь нет опубликованных проектов.</div>'}
 function render(){const published=projects.filter(p=>p.status!=="soon").sort((a,b)=>b.year-a.year);renderInto("newGrid",published);renderInto("soonGrid",projects.filter(p=>p.status==="soon"));renderInto("favoritesGrid",favorites.map(id=>projects.find(p=>p.id===id)).filter(Boolean));renderInto("historyGrid",history.map(id=>projects.find(p=>p.id===id)).filter(Boolean),true);renderCatalog();bindCards()}
 function renderCatalog(){const q=$("#searchInput").value.trim().toLowerCase();const items=projects.filter(p=>p.kind===activeKind&&(!q||(p.title+" "+p.description).toLowerCase().includes(q)));renderInto("catalogGrid",items);bindCards()}
 function bindCards(){$("[data-fav]").forEach(b=>{if(b.dataset.bound==="1")return;b.dataset.bound="1";b.onclick=e=>{e.stopPropagation();const id=+b.dataset.fav;favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];save();render();toast(favorites.includes(id)?"Добавлено в избранное":"Удалено из избранного")}})}
-document.addEventListener("click",e=>{const card=e.target.closest("[data-open]");if(!card||e.target.closest("[data-fav]"))return;openDetail(card.dataset.open)});
+document.addEventListener("click",async e=>{
+ const like=e.target.closest("[data-like-show]");
+ if(like){e.preventDefault();e.stopPropagation();await likeShow(like.dataset.likeShow);return}
+ const watch=e.target.closest("[data-watch-episode]");
+ if(watch){e.preventDefault();e.stopPropagation();openEpisodePlayer(watch.dataset.videoUrl,watch.dataset.title,watch.dataset.watchEpisode);return}
+ const card=e.target.closest("[data-open]");
+ if(!card||e.target.closest("[data-fav]")||e.target.closest("[data-like-show]")||e.target.closest("[data-watch-episode]"))return;
+ openDetail(card.dataset.open)
+});
 function openDetail(id){
  const p=projects.find(x=>String(x.id)===String(id));if(!p)return;
  $("#projectKind").textContent=p.kind==="series"?"МУЛЬТСЕРИАЛ":"КОРОТКОМЕТРАЖКА";
