@@ -36,7 +36,37 @@ function card(p,withProgress=false){
 }
 function renderInto(id,items,progress=false){const el=$("#"+id);if(!el)return;el.innerHTML=items.length?items.map(p=>card(p,progress)).join(""):'<div class="empty-state">Пока здесь нет опубликованных проектов.</div>'}
 function render(){const published=projects.filter(p=>p.status!=="soon").sort((a,b)=>b.year-a.year);renderInto("newGrid",published);renderInto("soonGrid",projects.filter(p=>p.status==="soon"));renderInto("favoritesGrid",favorites.map(id=>projects.find(p=>p.id===id)).filter(Boolean));renderInto("historyGrid",watchHistory.map(id=>projects.find(p=>p.id===id)).filter(Boolean),true);renderCatalog();bindCards()}
-function renderCatalog(){const q=$("#searchInput").value.trim().toLowerCase();const items=projects.filter(p=>p.kind===activeKind&&(!q||(p.title+" "+p.description).toLowerCase().includes(q)));renderInto("catalogGrid",items);bindCards()}
+function syncCatalogGenreOptions(){
+ const select=$("#genreFilter");if(!select)return;
+ const genres=[...new Set(projects.flatMap(p=>p.genres||[]).map(g=>String(g).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ru"));
+ const signature=JSON.stringify(genres);
+ if(select.dataset.signature===signature)return;
+ const previous=select.value;
+ select.dataset.signature=signature;
+ select.innerHTML='<option value="">Все жанры</option>'+genres.map(g=>'<option value="'+escapeHtml(g)+'">'+escapeHtml(g)+'</option>').join("");
+ if(genres.includes(previous))select.value=previous;
+}
+function renderCatalog(){
+ syncCatalogGenreOptions();
+ const q=$("#searchInput").value.trim().toLowerCase();
+ const genre=$("#genreFilter")?.value||"";
+ const status=$("#statusFilter")?.value||"";
+ const sort=$("#catalogSort")?.value||"newest";
+ const items=projects.filter(p=>
+  p.kind===activeKind&&
+  (!q||(p.title+" "+p.description+" "+(p.genres||[]).join(" ")).toLowerCase().includes(q))&&
+  (!genre||(p.genres||[]).includes(genre))&&
+  (!status||p.status===status)
+ );
+ const score=(p,key)=>Number(engagementCounts[String(p.id)]?.[key]||0);
+ items.sort((a,b)=>{
+  if(sort==="popular")return score(b,"views")-score(a,"views");
+  if(sort==="likes")return score(b,"likes")-score(a,"likes");
+  if(sort==="title")return a.title.localeCompare(b.title,"ru");
+  return Number(b.publishedAt||b.year||0)-Number(a.publishedAt||a.year||0);
+ });
+ renderInto("catalogGrid",items);bindCards();
+}
 function bindCards(){$$("[data-fav]").forEach(b=>{if(b.dataset.bound==="1")return;b.dataset.bound="1";b.onclick=e=>{e.stopPropagation();const id=String(b.dataset.fav);favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];save();render();toast(favorites.includes(id)?"Добавлено в избранное":"Удалено из избранного")}})}
 document.addEventListener("click",async e=>{
  const like=e.target.closest("[data-like-show]");
@@ -54,6 +84,7 @@ function openDetail(id,fromRoute=false){
  $("#projectTitle").textContent=p.title;
  $("#projectMeta").textContent=p.year+" · "+(p.kind==="series"?"Мультсериал":"Короткометражка")+(p.age_rating?" · "+p.age_rating:"");
  $("#projectDescription").textContent=p.description||"";
+ const banner=$("#projectBanner"),bannerImage=$("#projectBannerImage");if(banner&&bannerImage){if(p.banner_url){bannerImage.src=p.banner_url;bannerImage.alt="Баннер проекта "+p.title;banner.classList.remove("hidden")}else{bannerImage.removeAttribute("src");banner.classList.add("hidden")}}
  $("#projectCoverSymbol").textContent=p.symbol||"";
  const cover=$("#projectCover");let image=cover.querySelector(".project-cover-image");
  if(p.cover_url){if(!image){image=document.createElement("img");image.className="project-cover-image";image.alt="Обложка "+p.title;cover.prepend(image)}image.src=p.cover_url;image.classList.remove("hidden")}
@@ -366,7 +397,8 @@ window.addEventListener("popstate",restoreRoute);
 $$("[data-page]").forEach(b=>b.addEventListener("click",event=>{if(b.tagName==="A")event.preventDefault();go(b.dataset.page)}));
 $$("[data-close]").forEach(b=>b.addEventListener("click",()=>$("#detailModal").classList.remove("open")));
 
-$$("[data-kind]").forEach(b=>b.onclick=()=>{activeKind=b.dataset.kind;$$("[data-kind]").forEach(x=>x.classList.toggle("selected",x===b));renderCatalog()});
+$("[data-kind]").forEach(b=>b.onclick=()=>{activeKind=b.dataset.kind;$("[data-kind]").forEach(x=>x.classList.toggle("selected",x===b));renderCatalog()});
+["#genreFilter","#statusFilter","#catalogSort"].forEach(selector=>$(selector)?.addEventListener("change",renderCatalog));
 $("#searchInput").addEventListener("input",e=>{if(e.target.value.trim())go("catalog");renderCatalog()});
 $("#profileButton").onclick=()=>toast("Регистрация не обязательна — можно смотреть без аккаунта");
 $("#commentForm").onsubmit=e=>{e.preventDefault();const v=$("#commentInput").value.trim();if(!v)return;const arr=read("animix_news_comments",[]);arr.push({name:"Гость",text:v});localStorage.setItem("animix_news_comments",JSON.stringify(arr));$("#commentInput").value="";showComments();toast("Комментарий добавлен")};
@@ -379,7 +411,7 @@ async function loadProjectsFromDatabase(){
  const {data,error}=await db.from("shows").select("*").eq("is_published",true).order("published_at",{ascending:false,nullsFirst:false});
  if(error){console.warn("ANIMIX database unavailable:",error.message);return}
  const previousFavorites=favorites.slice(),previousHistory=watchHistory.slice();
- if(!data||data.length===0)return;projects=(data||[]).map(s=>({id:s.id,slug:s.slug,title:s.title,kind:s.content_type==="series"?"series":"film",year:new Date(s.published_at||s.created_at||Date.now()).getFullYear(),rating:"",likes:0,symbol:"♛",glow:"#d6a85e",tag:s.status==="upcoming"?"СКОРО":"ANIMIX",description:s.description||"",progress:0,cover_url:s.cover_url||"",age_rating:s.age_rating,status:s.status==="upcoming"?"soon":s.status,genres:s.genres||[]}));
+ if(!data||data.length===0)return;projects=(data||[]).map(s=>({id:s.id,slug:s.slug,title:s.title,kind:s.content_type==="series"?"series":"film",year:new Date(s.published_at||s.created_at||Date.now()).getFullYear(),publishedAt:new Date(s.published_at||s.created_at||Date.now()).getTime(),rating:"",likes:0,symbol:"♛",glow:"#d6a85e",tag:s.status==="upcoming"?"СКОРО":"ANIMIX",description:s.description||"",progress:0,cover_url:s.cover_url||"",banner_url:s.banner_url||"",age_rating:s.age_rating,status:s.status==="upcoming"?"soon":s.status,genres:s.genres||[]}));
  const zahorum=projects.find(p=>p.slug==="samyy-bogatyy-chelovek-zahoruma");
  if(zahorum){favorites=previousFavorites.map(x=>x===2?zahorum.id:x);watchHistory=previousHistory.map(x=>x===2?zahorum.id:x);save()}
  render();
