@@ -60,4 +60,4 @@ async function loadProjectsFromDatabase(){
  if(zahorum){favorites=previousFavorites.map(x=>x===2?zahorum.id:x);history=previousHistory.map(x=>x===2?zahorum.id:x);save()}
  render();
 }
-\nrender();showComments();loadProjectsFromDatabase();
+render();showComments();loadProjectsFromDatabase();
