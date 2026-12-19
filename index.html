@@ -106,6 +106,7 @@
     <section class="video-modal-panel" role="dialog" aria-modal="true" aria-labelledby="videoTitle">
       <button id="videoClose" class="video-modal-close" type="button" aria-label="Закрыть видео">×</button>
       <div class="video-modal-heading"><div class="section-overline">ANIMIX PLAYER</div><h2 id="videoTitle">Просмотр серии</h2></div>
+      <div class="video-player-actions"><button id="videoExpand" class="video-expand-button" type="button" aria-pressed="false">Увеличить плеер</button></div>
       <video id="episodePlayer" controls playsinline preload="metadata"></video>
       <div id="bunnyPlayerContainer" class="hidden"></div>
       <p id="viewStatus" class="video-view-status">Просмотр засчитывается после 30 секунд воспроизведения.</p>
@@ -114,6 +115,6 @@
   <div id="toast" class="toast"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
   <script src="https://assets.mediadelivery.net/playerjs/playerjs-latest.min.js"></script>
-  <script src="app.js?v=kinescope-stream2"></script>
+  <script src="app.js?v=player-expand1"></script>
 </body>
 </html>
