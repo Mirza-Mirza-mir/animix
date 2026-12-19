@@ -21,3 +21,31 @@
 .admin-shortcut span{font-size:16px;line-height:1}
 .admin-shortcut:hover{background:#26331d;border-color:var(--accent);transform:translateY(-1px)}
 @media(max-width:760px){.admin-shortcut{width:34px;height:34px;min-width:34px;padding:0;border-radius:50%;font-size:0}.admin-shortcut b{display:none}.admin-shortcut span{font-size:17px}}
+
+/* Public engagement controls and tracked episode player */
+.card-engagement{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:10px;color:#9296a2;font-size:10px}
+.card-engagement>span{white-space:nowrap}
+.like-action{display:inline-flex;align-items:center;gap:6px;border:1px solid #414754;border-radius:8px;background:#20242d;color:#d9dce4;padding:7px 10px;font:700 10px Manrope;cursor:pointer;transition:.18s}
+.like-action:hover{border-color:var(--accent);color:var(--accent)}
+.like-action.liked{background:#293522;border-color:#78964e;color:var(--accent)}
+.engagement-detail{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:16px}
+.engagement-detail>span{font-size:11px;color:#9296a2}
+.episode-watch-button{border:1px solid #536b3c;border-radius:8px;background:#1a2117;padding:8px 11px;font:800 11px Manrope;cursor:pointer}
+.episode-watch-button:hover{background:#26331d}
+.video-modal{position:fixed;inset:0;z-index:50;display:none;align-items:center;justify-content:center;padding:20px}
+.video-modal.open{display:flex}
+.video-modal-backdrop{position:absolute;inset:0;background:#050609ed;backdrop-filter:blur(9px)}
+.video-modal-panel{position:relative;width:min(1080px,100%);max-height:calc(100vh - 40px);overflow:auto;padding:22px;border:1px solid #373b46;border-radius:16px;background:#171920;box-shadow:0 25px 100px #000b}
+.video-modal-close{position:absolute;right:13px;top:12px;z-index:2;width:36px;height:36px;border:1px solid #454a56;border-radius:50%;background:#101218;color:#fff;font-size:23px;cursor:pointer}
+.video-modal-heading{padding-right:52px;margin-bottom:16px}
+.video-modal-heading h2{margin:5px 0 0;font-size:20px}
+#episodePlayer{display:block;width:100%;max-height:70vh;background:#050609;border-radius:10px;object-fit:contain}
+.video-view-status{margin:12px 0 0;color:#9da2ae;font-size:11px;line-height:1.6}
+@media(max-width:600px){
+ .card-engagement{gap:8px;font-size:9px}
+ .card-engagement .like-action{padding:6px 8px;font-size:9px}
+ .engagement-detail{gap:10px}
+ .video-modal{padding:8px}
+ .video-modal-panel{padding:14px;border-radius:12px;max-height:calc(100vh - 16px)}
+ .video-modal-heading h2{font-size:17px}
+}
