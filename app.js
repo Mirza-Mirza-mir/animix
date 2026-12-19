@@ -80,9 +80,19 @@ async function loadProjectEpisodes(showId){
 }
 async function sendEngagement(payload){
  if(!db)throw new Error("Сервис взаимодействий пока недоступен.");
- const {data,error}=await db.functions.invoke("animix-engagement",{body:{...payload,viewer_id:getViewerId()}});
- if(error){console.warn("ANIMIX engagement request failed:",error.message);throw new Error(error.message||"request_failed")}
- if(data&&data.ok===false)throw new Error(data.error||"request_rejected");
+ const response=await fetch(SUPABASE_URL+"/functions/v1/animix-engagement",{
+  method:"POST",
+  headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY},
+  body:JSON.stringify({...payload,viewer_id:getViewerId()}),
+  credentials:"omit",
+  cache:"no-store"
+ });
+ const data=await response.json().catch(()=>({ok:false,error:"invalid_server_response"}));
+ if(!response.ok||data.ok===false){
+  const code=data.error||"request_failed";
+  console.warn("ANIMIX engagement request failed:",response.status,code);
+  const error=new Error(code);error.status=response.status;throw error;
+ }
  return data||{ok:true};
 }
 async function loadEngagementCounts(shouldRender=true){
@@ -122,7 +132,7 @@ async function likeShow(id){
  }
 }
 function isDirectVideoUrl(raw){
- try{const u=new URL(raw);return (u.protocol==="https:"||u.protocol==="http:")&&/\\.(mp4|webm|ogg)$/i.test(u.pathname)}catch(e){return false}
+ try{const u=new URL(raw);return u.protocol==="https:"&&/\\.(mp4|webm|ogg)$/i.test(u.pathname)}catch(e){return false}
 }
 function openEpisodePlayer(url,title,episodeId){
  if(!isDirectVideoUrl(url)){window.open(url,"_blank","noopener,noreferrer");return}
