@@ -317,4 +317,4 @@ async function loadProjectsFromDatabase(){
  await loadEngagementCounts(true);
  if(pendingProjectSlug)restoreRoute();
 }
-render();showComments();restoreRoute();loadEngagementCounts(false);loadProjectsFromDatabase();
+render();showComments();restoreRoute();loadEngagementCounts(true);loadProjectsFromDatabase();
