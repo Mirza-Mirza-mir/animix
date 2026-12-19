@@ -91,20 +91,17 @@
         </div>
         <div class="episodes-panel">
           <div class="episodes-heading"><div><div class="section-overline">УЖЕ ВЫШЛО</div><h2>Серии</h2></div><span class="episode-count">3 серии</span></div>
-          <div class="episode-list">
-            <article class="episode-item"><span class="episode-number">01</span><div class="episode-info"><strong>Серия 1</strong><small>Первая серия мультсериала</small></div><span class="episode-state">Скоро просмотр</span></article>
-            <article class="episode-item"><span class="episode-number">02</span><div class="episode-info"><strong>Серия 2</strong><small>Вторая серия мультсериала</small></div><span class="episode-state">Скоро просмотр</span></article>
-            <article class="episode-item"><span class="episode-number">03</span><div class="episode-info"><strong>Серия 3</strong><small>Третья серия мультсериала</small></div><span class="episode-state">Скоро просмотр</span></article>
-          </div>
-          <p class="episode-note">Серии уже созданы. Видеопросмотр на сайте подключим отдельно — сейчас кнопок неработающего плеера нет.</p>
+          <div class="episode-list" id="projectEpisodeList"><div class="empty-note">Загружаем опубликованные серии…</div></div>
+          <p class="episode-note">Здесь отображаются только опубликованные серии выбранного проекта. Видеоплеер сайта подключим отдельным этапом.</p>
         </div>
       </section>
 
-      <footer class="footer"><div class="footer-brand"><span class="brand-mark">A</span> ANIMIX</div><span>Истории объединяют миры.</span><span>© 2026 ANIMIX</span></footer>
+      <footer class="footer"><div class="footer-brand"><span class="brand-mark">A</span> ANIMIX</div><span>Истории объединяют миры.</span><a class="footer-admin" href="admin.html">Админ-панель</a><span>© 2026 ANIMIX</span></footer>
     </main>
   </div>
   <div id="detailModal" class="modal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close>×</button><div id="modalPoster" class="modal-poster"></div><div class="modal-body"><div class="section-overline" id="modalKind"></div><h2 id="modalTitle"></h2><p id="modalDescription"></p><div class="modal-tags" id="modalTags"></div><div class="modal-actions"><button class="primary-btn" id="watchButton">▶ Смотреть</button><button class="secondary-btn" id="favoriteButton">♡ В избранное</button></div><p class="modal-hint">Демонстрационная карточка. Видео и реальные серии подключим следующим этапом.</p></div></div></div>
   <div id="toast" class="toast"></div>
-  <script src="app.js?v=clickfix2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js?v=admin-db1"></script>
 </body>
 </html>
