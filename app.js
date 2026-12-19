@@ -326,8 +326,6 @@ function closeEpisodePlayer(){
 }
 if($("#projectLike"))$("#projectLike").onclick=()=>likeShow(currentDetailProjectId);
 if($("#episodePlayer"))$("#episodePlayer").addEventListener("playing",startEpisodeViewSession);
-async function toggleVideoSize(){const button=$("#videoExpand");if(!button)return;if(activePlayerKind==="kinescope"&&kinescopePlayerInstance){button.disabled=true;try{const active=await kinescopePlayerInstance.isFullscreen();await kinescopePlayerInstance.setFullscreen(!active)}catch(error){console.warn("Kinescope fullscreen failed:",error);$("#viewStatus").textContent="Не удалось развернуть видео. Попробуй значок полноэкранного режима в самом плеере."}finally{button.disabled=false}return}const target=activePlayerKind==="native"?$("#episodePlayer"):$("#bunnyPlayerContainer");try{if(document.fullscreenElement)await document.exitFullscreen();else if(target?.requestFullscreen)await target.requestFullscreen();else $("#viewStatus").textContent="Полноэкранный режим недоступен в этом браузере."}catch(error){$("#viewStatus").textContent="Браузер не разрешил полноэкранный режим. Используй кнопку ⛶ в плеере."}}
-if($("#videoExpand"))$("#videoExpand").onclick=toggleVideoSize;
 if($("#videoClose"))$("#videoClose").onclick=closeEpisodePlayer;
 $$("[data-video-close]").forEach(el=>el.addEventListener("click",closeEpisodePlayer));
 function go(page,fromRoute=false){
