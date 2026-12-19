@@ -49,3 +49,10 @@
  .video-modal-panel{padding:14px;border-radius:12px;max-height:calc(100vh - 16px)}
  .video-modal-heading h2{font-size:17px}
 }
+
+
+/* Clear entry point into every project, including series from the home page. */
+.card-open-button{display:inline-flex;align-items:center;gap:7px;margin-top:11px;padding:0;border:0;background:transparent;color:var(--accent);font:800 11px Manrope, sans-serif;cursor:pointer;text-align:left}
+.card-open-button span{transition:transform .18s ease}
+.card-open-button:hover span{transform:translateX(4px)}
+.card-open-button:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:3px}
