@@ -13,10 +13,21 @@ function renderInto(id,items,progress=false){const el=$("#"+id);if(!el)return;el
 function render(){const published=projects.filter(p=>p.status!=="soon").sort((a,b)=>b.year-a.year);renderInto("newGrid",published);renderInto("soonGrid",projects.filter(p=>p.status==="soon"));renderInto("favoritesGrid",favorites.map(id=>projects.find(p=>p.id===id)).filter(Boolean));renderInto("historyGrid",history.map(id=>projects.find(p=>p.id===id)).filter(Boolean),true);renderCatalog();bindCards()}
 function renderCatalog(){const items=projects.filter(p=>p.kind===activeKind);renderInto("catalogGrid",items);bindCards()}
 function bindCards(){$$("[data-open]").forEach(el=>el.onclick=e=>{if(e.target.closest("[data-fav]"))return;openDetail(+el.dataset.open)});$$("[data-fav]").forEach(b=>b.onclick=e=>{e.stopPropagation();const id=+b.dataset.fav;favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];save();render();toast(favorites.includes(id)?"Добавлено в избранное":"Удалено из избранного")})}
-function openDetail(id){const p=projects.find(x=>x.id===id);if(!p)return;$("#modalTitle").textContent=p.title;$("#modalKind").textContent=p.kind==="series"?"МУЛЬТСЕРИАЛ":"МУЛЬТФИЛЬМ";$("#modalDescription").textContent=p.description;$("#modalTags").innerHTML=[p.year,p.status==="ongoing"?"Выходит":p.status==="complete"?"Завершён":"Скоро"].map(x=>`<span>${x}</span>`).join("");$("#modalPoster").dataset.symbol=p.symbol;$("#modalPoster").style.background=`radial-gradient(circle at 65% 35%,${p.glow}66,transparent 35%),linear-gradient(145deg,#35413d,#171b23)`;$("#favoriteButton").textContent=favorites.includes(id)?"♥ В избранном":"♡ В избранное";$("#favoriteButton").onclick=()=>{favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];save();$("#favoriteButton").textContent=favorites.includes(id)?"♥ В избранном":"♡ В избранное";render();toast("Избранное обновлено")};$("#watchButton").onclick=()=>{history=[id,...history.filter(x=>x!==id)];save();render();$("#detailModal").classList.remove("open");toast("Добавлено в историю просмотра")};$("#detailModal").classList.add("open");$("#detailModal").setAttribute("aria-hidden","false")}
+function openDetail(id){
+ const p=projects.find(x=>x.id===id);if(!p)return;
+ $("#projectKind").textContent=p.kind==="series"?"МУЛЬТСЕРИАЛ":"МУЛЬТФИЛЬМ";
+ $("#projectTitle").textContent=p.title;
+ $("#projectMeta").textContent=p.year+" · "+(p.kind==="series"?"Мультсериал":"Мультфильм");
+ $("#projectDescription").textContent=p.description;
+ $("#projectCoverSymbol").textContent=p.symbol;
+ $("#projectCover").style.setProperty("--project-glow",p.glow);
+ $("#projectFavorite").textContent=favorites.includes(id)?"♥ В избранном":"♡ В избранное";
+ $("#projectFavorite").onclick=()=>{favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];save();$("#projectFavorite").textContent=favorites.includes(id)?"♥ В избранном":"♡ В избранное";render();toast(favorites.includes(id)?"Добавлено в избранное":"Удалено из избранного")};
+ go("project");
+}
 function go(page){$$(".page").forEach(p=>p.classList.remove("active"));$("#"+page+"Page")?.classList.add("active");$$("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));window.scrollTo({top:0,behavior:"smooth"});if(page==="favorites"||page==="history")render()}
 $$("[data-page]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
-$$("[data-close]").forEach(b=>b.addEventListener("click",()=>$("#detailModal").classList.remove("open")));
+$("[data-close]").forEach(b=>b.addEventListener("click",()=>$("#detailModal").classList.remove("open")));
 
 $$("[data-kind]").forEach(b=>b.onclick=()=>{activeKind=b.dataset.kind;$$("[data-kind]").forEach(x=>x.classList.toggle("selected",x===b));renderCatalog()});
 $("#searchInput").addEventListener("input",e=>{const q=e.target.value.trim().toLowerCase();if(!q)return;go("catalog");activeKind="series";$("[data-kind]").forEach(x=>x.classList.toggle("selected",x.dataset.kind==="series"));$("#catalogGrid").innerHTML=projects.filter(p=>p.kind===activeKind&&(p.title+" "+p.description).toLowerCase().includes(q)).map(p=>card(p)).join()||'<div class="empty-state">Ничего не найдено. Попробуй другой запрос.</div>';bindCards()});
