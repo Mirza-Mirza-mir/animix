@@ -84,7 +84,7 @@ function openDetail(id,fromRoute=false){
  $("#projectTitle").textContent=p.title;
  $("#projectMeta").textContent=p.year+" · "+(p.kind==="series"?"Мультсериал":"Короткометражка")+(p.age_rating?" · "+p.age_rating:"");
  $("#projectDescription").textContent=p.description||"";
- const banner=$("#projectBanner"),bannerImage=$("#projectBannerImage");if(banner&&bannerImage){if(p.banner_url){bannerImage.src=p.banner_url;bannerImage.alt="Баннер проекта "+p.title;banner.classList.remove("hidden")}else{bannerImage.removeAttribute("src");banner.classList.add("hidden")}}
+ const banner=$("#projectBanner"),bannerImage=$("#projectBannerImage");if(banner&&bannerImage){const bannerUrl=p.banner_url||p.cover_url;if(bannerUrl){bannerImage.src=bannerUrl;bannerImage.alt="Изображение проекта "+p.title;banner.classList.remove("hidden")}else{bannerImage.removeAttribute("src");banner.classList.add("hidden")}}
  $("#projectCoverSymbol").textContent=p.symbol||"";
  const cover=$("#projectCover");let image=cover.querySelector(".project-cover-image");
  if(p.cover_url){if(!image){image=document.createElement("img");image.className="project-cover-image";image.alt="Обложка "+p.title;cover.prepend(image)}image.src=p.cover_url;image.classList.remove("hidden")}
@@ -128,22 +128,25 @@ async function sendEngagement(payload){
  }
  return data||{ok:true};
 }
+let engagementLoadSequence=0;
 async function loadEngagementCounts(shouldRender=true){
  const ids=projects.map(p=>String(p.id)).filter(id=>UUID_RE.test(id));
- if(!ids.length)return;
- const query=new URLSearchParams({select:"show_id,likes_count,views_count",show_id:"in.("+ids.join(",")+")"});
+ if(!db||!ids.length)return;
+ const requestId=++engagementLoadSequence;
  try{
-  const response=await fetch(SUPABASE_URL+"/rest/v1/engagement_counts?"+query.toString(),{
-   method:"GET",
-   headers:{"apikey":SUPABASE_KEY,"Accept":"application/json"},
-   credentials:"omit",
-   cache:"no-store"
-  });
-  if(!response.ok)throw new Error("counter_read_http_"+response.status);
-  const data=await response.json();
-  if(!Array.isArray(data))throw new Error("counter_read_invalid_response");
+  const {data,error}=await db.from("engagement_counts")
+   .select("show_id,likes_count,views_count")
+   .in("show_id",ids);
+  if(error)throw error;
+  if(requestId!==engagementLoadSequence)return;
   const next=Object.create(null);
-  data.forEach(row=>{next[String(row.show_id)]={likes:Number(row.likes_count||0),views:Number(row.views_count||0)}});
+  ids.forEach(id=>{next[id]={likes:0,views:0}});
+  (data||[]).forEach(row=>{
+   next[String(row.show_id)]={
+    likes:Number(row.likes_count||0),
+    views:Number(row.views_count||0)
+   };
+  });
   engagementCounts=next;
   if(shouldRender)render();
   paintAllEngagementCounts();
