@@ -294,7 +294,7 @@ function restoreRoute(){
  go(allowed.includes(page)?page:"home",true);
 }
 window.addEventListener("popstate",restoreRoute);
-$$("[data-page]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
+$("[data-page]").forEach(b=>b.addEventListener("click",event=>{if(b.tagName==="A")event.preventDefault();go(b.dataset.page)}));
 $("[data-close]").forEach(b=>b.addEventListener("click",()=>$("#detailModal").classList.remove("open")));
 
 $$("[data-kind]").forEach(b=>b.onclick=()=>{activeKind=b.dataset.kind;$$("[data-kind]").forEach(x=>x.classList.toggle("selected",x===b));renderCatalog()});
