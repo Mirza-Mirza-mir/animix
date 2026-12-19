@@ -46,7 +46,7 @@ document.addEventListener("click",async e=>{
  if(!card||e.target.closest("[data-fav]")||e.target.closest("[data-like-show]")||e.target.closest("[data-watch-episode]"))return;
  openDetail(card.dataset.open)
 });
-function openDetail(id){
+function openDetail(id,fromRoute=false){
  const p=projects.find(x=>String(x.id)===String(id));if(!p)return;
  currentDetailProjectId=String(p.id);
  $("#projectKind").textContent=p.kind==="series"?"МУЛЬТСЕРИАЛ":"КОРОТКОМЕТРАЖКА";
@@ -60,7 +60,7 @@ function openDetail(id){
  $("#projectFavorite").textContent=favorites.includes(p.id)?"♥ В избранном":"♡ В избранное";
  $("#projectFavorite").onclick=()=>{favorites=favorites.includes(p.id)?favorites.filter(x=>x!==p.id):[...favorites,p.id];save();$("#projectFavorite").textContent=favorites.includes(p.id)?"♥ В избранном":"♡ В избранное";render();toast(favorites.includes(p.id)?"Добавлено в избранное":"Удалено из избранного")};
  updateProjectEngagementUI();
- go("project");loadProjectEpisodes(p.id);
+ go("project",fromRoute);loadProjectEpisodes(p.id);
 }
 async function loadProjectEpisodes(showId){
  const root=$("#projectEpisodeList"),count=$("#episodeCount");if(!root)return;
@@ -247,7 +247,41 @@ if($("#projectLike"))$("#projectLike").onclick=()=>likeShow(currentDetailProject
 if($("#episodePlayer"))$("#episodePlayer").addEventListener("playing",startEpisodeViewSession);
 if($("#videoClose"))$("#videoClose").onclick=closeEpisodePlayer;
 $$("[data-video-close]").forEach(el=>el.addEventListener("click",closeEpisodePlayer));
-function go(page){const target=$("#"+page+"Page");if(!target)return;document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));target.classList.add("active");document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));window.scrollTo({top:0,behavior:"smooth"});if(page==="favorites"||page==="history")render();if(page==="catalog")renderCatalog()}
+function go(page,fromRoute=false){
+ const target=$("#"+page+"Page");if(!target)return;
+ if(!fromRoute){
+  let route="#/"+page;
+  if(page==="project"){
+   const project=projects.find(item=>String(item.id)===String(currentDetailProjectId));
+   if(project)route="#/project/"+encodeURIComponent(project.slug||project.id);
+  }
+  if(location.hash!==route)history.pushState({animix:true,page}, "", route);
+ }
+ document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
+ target.classList.add("active");
+ document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
+ window.scrollTo({top:0,behavior:"smooth"});
+ if(page==="favorites"||page==="history")render();
+ if(page==="catalog")renderCatalog();
+}
+let pendingProjectSlug=null;
+function restoreRoute(){
+ const route=(location.hash||"").replace(/^#\/?/,"");
+ const parts=route.split("/");
+ const page=parts[0]||"home";
+ if(page==="project"&&parts[1]){
+  let slug;
+  try{slug=decodeURIComponent(parts.slice(1).join("/"))}catch(e){slug=parts.slice(1).join("/")}
+  const project=projects.find(item=>String(item.slug)===slug||String(item.id)===slug);
+  if(project){pendingProjectSlug=null;openDetail(project.id,true)}
+  else{pendingProjectSlug=slug;go("home",true)}
+  return;
+ }
+ pendingProjectSlug=null;
+ const allowed=["home","catalog","news","favorites","history","suggest"];
+ go(allowed.includes(page)?page:"home",true);
+}
+window.addEventListener("popstate",restoreRoute);
 $$("[data-page]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
 $("[data-close]").forEach(b=>b.addEventListener("click",()=>$("#detailModal").classList.remove("open")));
 
@@ -269,5 +303,6 @@ async function loadProjectsFromDatabase(){
  if(zahorum){favorites=previousFavorites.map(x=>x===2?zahorum.id:x);history=previousHistory.map(x=>x===2?zahorum.id:x);save()}
  render();
  await loadEngagementCounts(true);
+ if(pendingProjectSlug)restoreRoute();
 }
-render();showComments();loadProjectsFromDatabase();
+render();showComments();restoreRoute();loadProjectsFromDatabase();
