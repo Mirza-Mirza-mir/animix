@@ -209,17 +209,18 @@ function openEpisodePlayer(url,title,episodeId){
  modal.classList.add("open");modal.setAttribute("aria-hidden","false");
  if(bunnyVideo){
   player.pause();player.removeAttribute("src");player.load();player.classList.add("hidden");container.classList.remove("hidden");
-  const frame=document.createElement("iframe");frame.src=url+(url.includes("?")?"&":"?")+"autoplay=true";frame.title=title||"Видео ANIMIX";
-  frame.allow="autoplay; fullscreen; picture-in-picture; encrypted-media";frame.allowFullscreen=true;container.replaceChildren(frame);
+  const frame=document.createElement("iframe");frame.src=url+(url.includes("?")?"&":"?")+"autoplay=false&playsinline=true&instance="+encodeURIComponent(String(Date.now()));frame.title=title||"Видео ANIMIX";
+  frame.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";frame.allowFullscreen=true;frame.referrerPolicy="strict-origin-when-cross-origin";container.replaceChildren(frame);
   if(window.playerjs?.Player){
    try{
     bunnyPlayerInstance=new window.playerjs.Player(frame);
-    bunnyPlayerInstance.on("ready",()=>{try{bunnyPlayerInstance.play()}catch(e){}});
-    bunnyPlayerInstance.on("play",()=>{activePlayerPlaying=true;startEpisodeViewSession()});
-    bunnyPlayerInstance.on("pause",()=>{activePlayerPlaying=false});
-    bunnyPlayerInstance.on("ended",()=>{activePlayerPlaying=false});
-    bunnyPlayerInstance.on("timeupdate",payload=>{try{const info=typeof payload==="string"?JSON.parse(payload):payload||{};const seconds=Number(info.seconds??info.currentTime??0);if(Number.isFinite(seconds))activePlayerCurrentTime=seconds}catch(e){}});
-    bunnyPlayerInstance.on("error",()=>{$("#viewStatus").textContent="Не удалось воспроизвести видео. Попробуй обновить страницу."});
+    bunnyPlayerInstance.on("ready",()=>{
+     bunnyPlayerInstance.on("play",()=>{activePlayerPlaying=true;startEpisodeViewSession()});
+     bunnyPlayerInstance.on("pause",()=>{activePlayerPlaying=false});
+     bunnyPlayerInstance.on("ended",()=>{activePlayerPlaying=false});
+     bunnyPlayerInstance.on("timeupdate",payload=>{try{const info=typeof payload==="string"?JSON.parse(payload):payload||{};const seconds=Number(info.seconds??info.currentTime??0);if(Number.isFinite(seconds))activePlayerCurrentTime=seconds}catch(e){}});
+     bunnyPlayerInstance.on("error",()=>{$("#viewStatus").textContent="Не удалось воспроизвести видео. Попробуй обновить страницу."});
+    });
    }catch(error){console.warn("Bunny Player.js unavailable:",error);$("#viewStatus").textContent="Плеер загружен. Нажми ▶, чтобы начать просмотр."}
   }else $("#viewStatus").textContent="Плеер загружен. Нажми ▶, чтобы начать просмотр.";
  }else{
