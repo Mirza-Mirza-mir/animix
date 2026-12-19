@@ -1,4 +1,4 @@
-let projects=[{id:"40da42d5-65b5-42e5-9c9c-bcbce65b3499",slug:"samyy-bogatyy-chelovek-zahoruma",title:"Самый богатый человек Захорума",kind:"series",year:2026,symbol:"♛",glow:"#d6a85e",tag:"НОВИНКА",description:"История простого парня, который мечтает выбраться из бедности. Неожиданные встречи и испытания меняют его жизнь.",progress:0,cover_url:"https://ibujqngydrjbverrdnzz.supabase.co/storage/v1/object/public/animix-images/covers/samyy-bogatyy-chelovek-zahoruma-1797682177272.png",banner_url:"https://ibujqngydrjbverrdnzz.supabase.co/storage/v1/object/public/animix-images/banners/samyy-bogatyy-chelovek-zahoruma-1797706572664-24lts.png",age_rating:"0+",status:"ongoing",genres:["Приключения"]}];
+let projects=[{id:"40da42d5-65b5-42e5-9c9c-bcbce65b3499",slug:"samyy-bogatyy-chelovek-zahoruma",title:"Самый богатый человек Захорума",kind:"series",year:2026,symbol:"♛",glow:"#d6a85e",tag:"НОВИНКА",description:"История простого парня, который мечтает выбраться из бедности. Неожиданные встречи и испытания меняют его жизнь.",progress:0,cover_url:"https://ibujqngydrjbverrdnzz.supabase.co/storage/v1/object/public/animix-images/covers/samyy-bogatyy-chelovek-zahoruma-1797710339802-rvoxg.png",banner_url:"https://ibujqngydrjbverrdnzz.supabase.co/storage/v1/object/public/animix-images/banners/samyy-bogatyy-chelovek-zahoruma-1797711864432-x1zl7.png",age_rating:"0+",status:"ongoing",genres:["Приключения"]}];
 const SUPABASE_URL="https://ibujqngydrjbverrdnzz.supabase.co";
 const SUPABASE_KEY="sb_publishable_GbigO3xUt-Nt2CvckzhUXQ_orpjh4kS";
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY)||null;
@@ -467,5 +467,5 @@ function refreshProjectsWhenVisible(){
 }
 document.addEventListener("visibilitychange",refreshProjectsWhenVisible);
 window.addEventListener("focus",refreshProjectsWhenVisible);
-setInterval(refreshProjectsWhenVisible,30000);
-render();showComments();restoreRoute();loadEngagementCounts(true);loadProjectsFromDatabase();
+setInterval(refreshProjectsWhenVisible,10000);
+render();showComments();restoreRoute();loadEngagementCounts(true);loadProjectsFromDatabase().catch(error=>console.warn("ANIMIX initial project load failed:",error));
