@@ -9,12 +9,13 @@ let favorites=read("animix_favorites",[]),history=read("animix_history",[]),acti
 function save(){localStorage.setItem("animix_favorites",JSON.stringify(favorites));localStorage.setItem("animix_history",JSON.stringify(history))}
 function toast(msg){const el=$("#toast");el.textContent=msg;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2200)}
 function card(p,withProgress=false){return `<article class="media-card" data-open="${p.id}"><div class="poster" data-symbol="${p.symbol}" style="--glow:${p.glow}"><div class="poster-art"></div><span class="poster-tag">${p.tag}</span><button class="fav-toggle ${favorites.includes(p.id)?"saved":""}" data-fav="${p.id}" aria-label="В избранное">${favorites.includes(p.id)?"♥":"♡"}</button></div><div class="card-info"><div class="card-title-row"><h3 class="card-title">${p.title}</h3></div><div class="card-meta">${p.year} · ${p.kind==="series"?"Мультсериал":"Мультфильм"}</div>${withProgress&&p.progress?`<div class="progress"><span style="width:${p.progress}%"></span></div>`:""}</div></article>`}
-function renderInto(id,items,progress=false){const el=$("#"+id);if(!el)return;el.innerHTML=items.length?items.map(p=>card(p,progress)).join():'<div class="empty-state">Здесь пока пусто. Загляни в каталог и добавь что-нибудь интересное.</div>'}
+function renderInto(id,items,progress=false){const el=$("#"+id);if(!el)return;el.innerHTML=items.length?items.map(p=>card(p,progress)).join(""):'<div class="empty-state">Пока здесь нет опубликованных проектов.</div>'}
 function render(){const published=projects.filter(p=>p.status!=="soon").sort((a,b)=>b.year-a.year);renderInto("newGrid",published);renderInto("soonGrid",projects.filter(p=>p.status==="soon"));renderInto("favoritesGrid",favorites.map(id=>projects.find(p=>p.id===id)).filter(Boolean));renderInto("historyGrid",history.map(id=>projects.find(p=>p.id===id)).filter(Boolean),true);renderCatalog();bindCards()}
-function renderCatalog(){const items=projects.filter(p=>p.kind===activeKind);renderInto("catalogGrid",items);bindCards()}
+function renderCatalog(){const q=$("#searchInput").value.trim().toLowerCase();const items=projects.filter(p=>p.kind===activeKind&&(!q||(p.title+" "+p.description).toLowerCase().includes(q)));renderInto("catalogGrid",items);bindCards()}
 function bindCards(){$$("[data-open]").forEach(el=>el.onclick=e=>{if(e.target.closest("[data-fav]"))return;openDetail(+el.dataset.open)});$$("[data-fav]").forEach(b=>b.onclick=e=>{e.stopPropagation();const id=+b.dataset.fav;favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];save();render();toast(favorites.includes(id)?"Добавлено в избранное":"Удалено из избранного")})}
 function openDetail(id){
  const p=projects.find(x=>x.id===id);if(!p)return;
+ if(p.id!==2){toast("Отдельная страница этого проекта появится позже");return;}
  $("#projectKind").textContent=p.kind==="series"?"МУЛЬТСЕРИАЛ":"МУЛЬТФИЛЬМ";
  $("#projectTitle").textContent=p.title;
  $("#projectMeta").textContent=p.year+" · "+(p.kind==="series"?"Мультсериал":"Мультфильм");
@@ -25,12 +26,12 @@ function openDetail(id){
  $("#projectFavorite").onclick=()=>{favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];save();$("#projectFavorite").textContent=favorites.includes(id)?"♥ В избранном":"♡ В избранное";render();toast(favorites.includes(id)?"Добавлено в избранное":"Удалено из избранного")};
  go("project");
 }
-function go(page){$$(".page").forEach(p=>p.classList.remove("active"));$("#"+page+"Page")?.classList.add("active");$$("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));window.scrollTo({top:0,behavior:"smooth"});if(page==="favorites"||page==="history")render()}
+function go(page){const target=$("#"+page+"Page");if(!target)return;document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));target.classList.add("active");document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));window.scrollTo({top:0,behavior:"smooth"});if(page==="favorites"||page==="history")render();if(page==="catalog")renderCatalog()}
 $$("[data-page]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
 $("[data-close]").forEach(b=>b.addEventListener("click",()=>$("#detailModal").classList.remove("open")));
 
 $$("[data-kind]").forEach(b=>b.onclick=()=>{activeKind=b.dataset.kind;$$("[data-kind]").forEach(x=>x.classList.toggle("selected",x===b));renderCatalog()});
-$("#searchInput").addEventListener("input",e=>{const q=e.target.value.trim().toLowerCase();if(!q)return;go("catalog");activeKind="series";$("[data-kind]").forEach(x=>x.classList.toggle("selected",x.dataset.kind==="series"));$("#catalogGrid").innerHTML=projects.filter(p=>p.kind===activeKind&&(p.title+" "+p.description).toLowerCase().includes(q)).map(p=>card(p)).join()||'<div class="empty-state">Ничего не найдено. Попробуй другой запрос.</div>';bindCards()});
+$("#searchInput").addEventListener("input",e=>{if(e.target.value.trim())go("catalog");renderCatalog()});
 $("#profileButton").onclick=()=>toast("Регистрация не обязательна — можно смотреть без аккаунта");
 $("#commentForm").onsubmit=e=>{e.preventDefault();const v=$("#commentInput").value.trim();if(!v)return;const arr=read("animix_news_comments",[]);arr.push({name:"Гость",text:v});localStorage.setItem("animix_news_comments",JSON.stringify(arr));$("#commentInput").value="";showComments();toast("Комментарий добавлен")};
 function showComments(){const arr=read("animix_news_comments",[]);$("#newsComments").innerHTML=arr.length?arr.map(c=>`<div class="comment"><b>${escapeHtml(c.name)}</b>${escapeHtml(c.text)}</div>`).join():'<p class="empty-note">Пока здесь тихо. Стань первым, кто оставит комментарий.</p>'}
