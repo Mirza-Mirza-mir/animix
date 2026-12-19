@@ -5,7 +5,7 @@ const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY)||null;
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}};
 let favorites=read("animix_favorites",[]),history=read("animix_history",[]),activeKind="series",toastTimer;
-let engagementCounts=Object.create(null),currentDetailProjectId=null,likedShowIds=read("animix_liked_shows",[]);
+let engagementCounts=Object.create(null),currentDetailProjectId=null,likedShowIds=Array.isArray(read("animix_liked_shows",[]))?read("animix_liked_shows",[]):[];
 let viewerIdCache=null,activeViewSessionId=null,activeViewStartedAt=0,activeViewHeartbeatCount=0;
 let activeVideoEpisodeId=null,videoHeartbeatTimer=null,videoSessionStarting=false,lastTrackedVideoTime=0,viewCountCompleted=false;
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
