@@ -89,7 +89,7 @@ async function loadEngagementCounts(shouldRender=true){
  if(!db)return;
  const ids=projects.map(p=>String(p.id)).filter(id=>UUID_RE.test(id));
  if(!ids.length)return;
- const {data,error}=await db.rpc("get_public_engagement_counts",{p_show_ids:ids});
+ const {data,error}=await db.from("engagement_counts").select("show_id,likes_count,views_count").in("show_id",ids);
  if(error){console.warn("Could not load ANIMIX engagement counts:",error.message);return}
  engagementCounts=Object.create(null);
  (data||[]).forEach(row=>{engagementCounts[String(row.show_id)]={likes:Number(row.likes_count||0),views:Number(row.views_count||0)}});
