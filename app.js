@@ -6,6 +6,7 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}};
 let favorites=read("animix_favorites",[]),history=read("animix_history",[]),activeKind="series",toastTimer;
 let engagementCounts=Object.create(null),currentDetailProjectId=null,likedShowIds=Array.isArray(read("animix_liked_shows",[]))?read("animix_liked_shows",[]):[];
+let pendingLikeIds=new Set();
 let viewerIdCache=null,activeViewSessionId=null,activeViewStartedAt=0,activeViewHeartbeatCount=0;
 let activeVideoEpisodeId=null,videoHeartbeatTimer=null,videoSessionStarting=false,lastTrackedVideoTime=0,viewCountCompleted=false;
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -29,7 +30,7 @@ function card(p,withProgress=false){
  const cover=p.cover_url?'<img class="poster-image" src="'+escapeHtml(p.cover_url)+'" alt="">':"";
  const engagement=engagementCounts[String(p.id)]||{likes:0,views:0};
  const canLike=UUID_RE.test(String(p.id));
- const likeMarkup=canLike?`<div class="card-engagement"><button type="button" class="like-action ${hasLikedShow(p.id)?"liked":""}" data-like-show="${p.id}" aria-pressed="${hasLikedShow(p.id)}">${hasLikedShow(p.id)?"♥":"♡"} Нравится</button><span>♥ ${engagement.likes||0}</span><span>▶ ${engagement.views||0}</span></div>`:"";
+ const likeMarkup=canLike?`<div class="card-engagement"><button type="button" class="like-action ${hasLikedShow(p.id)?"liked":""}" data-like-show="${p.id}" aria-pressed="${hasLikedShow(p.id)}">${hasLikedShow(p.id)?"♥":"♡"} Нравится</button><span data-like-count>♥ ${engagement.likes||0}</span><span>▶ ${engagement.views||0}</span></div>`:"";
  return `<article class="media-card" data-open="${p.id}"><div class="poster ${p.cover_url?"has-cover":""}" data-symbol="${p.symbol||"A"}" style="--glow:${p.glow||"#d6a85e"}">${cover}<div class="poster-art"></div><span class="poster-tag">${p.tag||"ANIMIX"}</span><button class="fav-toggle ${favorites.includes(p.id)?"saved":""}" data-fav="${p.id}" aria-label="В избранное">${favorites.includes(p.id)?"♥":"♡"}</button></div><div class="card-info"><div class="card-title-row"><h3 class="card-title">${escapeHtml(p.title)}</h3></div><div class="card-meta">${p.year} · ${p.kind==="series"?"Мультсериал":"Мультфильм"}</div>${likeMarkup}${withProgress&&p.progress?`<div class="progress"><span style="width:${p.progress}%"></span></div>`:""}</div></article>`
 }
 function renderInto(id,items,progress=false){const el=$("#"+id);if(!el)return;el.innerHTML=items.length?items.map(p=>card(p,progress)).join(""):'<div class="empty-state">Пока здесь нет опубликованных проектов.</div>'}
@@ -117,15 +118,39 @@ function updateProjectEngagementUI(){
  button.classList.toggle("liked",liked);
  button.setAttribute("aria-pressed",String(liked));
 }
+function paintLikeState(id,increment=false){
+ const key=String(id);
+ const current=engagementCounts[key]||{likes:0,views:0};
+ if(increment)current.likes=(Number(current.likes)||0)+1;
+ engagementCounts[key]=current;
+ document.querySelectorAll("[data-like-show]").forEach(button=>{
+  if(button.dataset.likeShow!==key)return;
+  button.textContent="♥ Нравится";
+  button.classList.add("liked");
+  button.setAttribute("aria-pressed","true");
+  const count=button.closest(".card-engagement")?.querySelector("[data-like-count]");
+  if(count)count.textContent="♥ "+current.likes;
+ });
+ if(currentDetailProjectId===key)updateProjectEngagementUI();
+}
 async function likeShow(id){
- if(!UUID_RE.test(String(id))){toast("Проект ещё загружается. Обнови страницу и попробуй снова.");return;}
- if(hasLikedShow(id)){toast("Ты уже отметил этот проект.");return}
+ const key=String(id);
+ if(!UUID_RE.test(key)){toast("Проект ещё загружается. Обнови страницу и попробуй снова.");return}
+ if(hasLikedShow(key)){toast("Ты уже отметил этот проект.");return}
+ if(pendingLikeIds.has(key))return;
+ pendingLikeIds.add(key);
+ document.querySelectorAll("[data-like-show]").forEach(button=>{if(button.dataset.likeShow===key)button.disabled=true});
+ const detailButton=$("#projectLike");
+ if(currentDetailProjectId===key&&detailButton)detailButton.disabled=true;
  try{
-  const result=await sendEngagement({action:"like",target_type:"show",target_id:String(id)});
-  likedShowIds=[...new Set([...likedShowIds.map(String),String(id)])];
+  const result=await sendEngagement({action:"like",target_type:"show",target_id:key});
+  const alreadyLiked=!!result.already_liked;
+  likedShowIds=[...new Set([...likedShowIds.map(String),key])];
   try{localStorage.setItem("animix_liked_shows",JSON.stringify(likedShowIds))}catch(e){}
-  await loadEngagementCounts(true);
-  toast(result.already_liked?"Эта оценка уже учтена.":"Спасибо за оценку!");
+  paintLikeState(key,!alreadyLiked);
+  toast(alreadyLiked?"Эта оценка уже учтена.":"Спасибо за оценку!");
+  // Refresh aggregate counters separately: a display refresh must never turn a saved like into an error.
+  loadEngagementCounts(true).catch(error=>console.warn("ANIMIX count refresh failed after saved like:",error));
  }catch(error){
   const message=String(error.message||"");
   console.warn("ANIMIX like failed:",error.status||"",message);
@@ -138,10 +163,14 @@ async function likeShow(id){
    :message.includes("Failed to fetch")?"Браузер не смог связаться с сервером. Проверь соединение и попробуй снова."
    :"Не удалось отправить оценку ("+(message||"ошибка сети") + ").";
   toast(friendly);
+ }finally{
+  pendingLikeIds.delete(key);
+  document.querySelectorAll("[data-like-show]").forEach(button=>{if(button.dataset.likeShow===key)button.disabled=false});
+  if(currentDetailProjectId===key&&detailButton)detailButton.disabled=false;
  }
 }
 function isDirectVideoUrl(raw){
- try{const u=new URL(raw);return u.protocol==="https:"&&/\\.(mp4|webm|ogg)$/i.test(u.pathname)}catch(e){return false}
+ try{const u=new URL(raw);return u.protocol==="https:"&&/\.(mp4|webm|ogg)$/i.test(u.pathname)}catch(e){return false}
 }
 function openEpisodePlayer(url,title,episodeId){
  if(!isDirectVideoUrl(url)){window.open(url,"_blank","noopener,noreferrer");return}
