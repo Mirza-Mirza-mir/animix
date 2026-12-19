@@ -1,4 +1,4 @@
-let projects=[];
+let projects=[{id:2,slug:"samyy-bogatyy-chelovek-zahoruma",title:"Самый богатый человек Захорума",kind:"series",year:2026,symbol:"♛",glow:"#d6a85e",tag:"НОВИНКА",description:"История простого парня, который мечтает выбраться из бедности. Неожиданные встречи и испытания меняют его жизнь.",progress:0,cover_url:"",age_rating:"0+",status:"ongoing",genres:["Приключения"]}];
 const SUPABASE_URL="https://ibujqngydrjbverrdnzz.supabase.co";
 const SUPABASE_KEY="sb_publishable_GbigO3xUt-Nt2CvckzhUXQ_orpjh4kS";
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY)||null;
@@ -55,7 +55,7 @@ async function loadProjectsFromDatabase(){
  const {data,error}=await db.from("shows").select("*").eq("is_published",true).order("published_at",{ascending:false,nullsFirst:false});
  if(error){console.warn("ANIMIX database unavailable:",error.message);return}
  const previousFavorites=favorites.slice(),previousHistory=history.slice();
- projects=(data||[]).map(s=>({id:s.id,slug:s.slug,title:s.title,kind:s.content_type==="series"?"series":"film",year:new Date(s.published_at||s.created_at||Date.now()).getFullYear(),rating:"",likes:0,symbol:"♛",glow:"#d6a85e",tag:s.status==="upcoming"?"СКОРО":"ANIMIX",description:s.description||"",progress:0,cover_url:s.cover_url||"",age_rating:s.age_rating,status:s.status==="upcoming"?"soon":s.status,genres:s.genres||[]}));
+ if(!data||data.length===0)return;projects=(data||[]).map(s=>({id:s.id,slug:s.slug,title:s.title,kind:s.content_type==="series"?"series":"film",year:new Date(s.published_at||s.created_at||Date.now()).getFullYear(),rating:"",likes:0,symbol:"♛",glow:"#d6a85e",tag:s.status==="upcoming"?"СКОРО":"ANIMIX",description:s.description||"",progress:0,cover_url:s.cover_url||"",age_rating:s.age_rating,status:s.status==="upcoming"?"soon":s.status,genres:s.genres||[]}));
  const zahorum=projects.find(p=>p.slug==="samyy-bogatyy-chelovek-zahoruma");
  if(zahorum){favorites=previousFavorites.map(x=>x===2?zahorum.id:x);history=previousHistory.map(x=>x===2?zahorum.id:x);save()}
  render();
