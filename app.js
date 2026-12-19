@@ -34,8 +34,37 @@ function card(p,withProgress=false){
  const likeMarkup=canLike?`<div class="card-engagement"><button type="button" class="like-action ${hasLikedShow(p.id)?"liked":""}" data-like-show="${p.id}" aria-pressed="${hasLikedShow(p.id)}">${hasLikedShow(p.id)?"♥":"♡"} Нравится</button><span data-like-count data-show-likes="${p.id}">♥ ${engagement.likes||0}</span><span>▶ ${engagement.views||0}</span></div>`:"";
  return `<article class="media-card" data-open="${p.id}"><div class="poster ${p.cover_url?"has-cover":""}" data-symbol="${p.symbol||"A"}" style="--glow:${p.glow||"#d6a85e"}">${cover}<div class="poster-art"></div><span class="poster-tag">${p.tag||"ANIMIX"}</span><button class="fav-toggle ${favorites.includes(p.id)?"saved":""}" data-fav="${p.id}" aria-label="В избранное">${favorites.includes(p.id)?"♥":"♡"}</button></div><div class="card-info"><div class="card-title-row"><h3 class="card-title">${escapeHtml(p.title)}</h3></div><div class="card-meta">${p.year} · ${p.kind==="series"?"Мультсериал":"Мультфильм"}</div>${likeMarkup}<button type="button" class="card-open-button">${p.kind==="series"?"Смотреть серии":"Открыть фильм"} <span>→</span></button>${withProgress&&p.progress?`<div class="progress"><span style="width:${p.progress}%"></span></div>`:""}</div></article>`
 }
+function renderHomeHero(){
+ const hero=$("#homeHero"),image=$("#homeHeroImage"),eyebrow=$("#homeHeroEyebrow"),kicker=$("#homeHeroKicker"),title=$("#homeHeroTitle"),description=$("#homeHeroDescription"),primary=$("#homeHeroPrimary"),index=$("#homeHeroIndex");
+ if(!hero||!image||!title||!description||!primary)return;
+ const featured=projects.find(p=>p.is_home_featured===true&&p.status!=="soon");
+ if(!featured){
+  hero.classList.remove("has-featured-show");
+  image.removeAttribute("src");image.classList.add("hidden");
+  if(eyebrow)eyebrow.textContent="ТВОЯ СЛЕДУЮЩАЯ ИСТОРИЯ";
+  if(kicker)kicker.textContent="МИРЫ. ИСТОРИИ. ЭМОЦИИ.";
+  title.innerHTML="Смотри больше.<br><em>Открывай новое.</em>";
+  description.textContent="Авторские мультсериалы и мультфильмы в одном месте.";
+  primary.innerHTML='Исследовать каталог <span>↗</span>';
+  primary.dataset.page="catalog";primary.onclick=null;
+  if(index)index.textContent="01 / 04";
+  return;
+ }
+ const imageUrl=featured.banner_url||featured.cover_url||"";
+ if(imageUrl){image.src=imageUrl;image.alt="Главный баннер: "+featured.title;image.classList.remove("hidden")}
+ else{image.removeAttribute("src");image.classList.add("hidden")}
+ hero.classList.add("has-featured-show");
+ if(eyebrow)eyebrow.textContent="ВЫБОР ANIMIX";
+ if(kicker)kicker.textContent=featured.kind==="series"?"ГЛАВНЫЙ МУЛЬТСЕРИАЛ":"ГЛАВНЫЙ ФИЛЬМ";
+ title.textContent=featured.title;
+ description.textContent=featured.description||"Открой эту историю на ANIMIX.";
+ primary.innerHTML=(featured.kind==="series"?"Смотреть серии":"Смотреть фильм")+' <span>↗</span>';
+ delete primary.dataset.page;
+ primary.onclick=()=>openDetail(featured.id);
+ if(index)index.textContent="ГЛАВНЫЙ БАННЕР";
+}
 function renderInto(id,items,progress=false){const el=$("#"+id);if(!el)return;el.innerHTML=items.length?items.map(p=>card(p,progress)).join(""):'<div class="empty-state">Пока здесь нет опубликованных проектов.</div>'}
-function render(){const published=projects.filter(p=>p.status!=="soon").sort((a,b)=>b.year-a.year);renderInto("newGrid",published);renderInto("soonGrid",projects.filter(p=>p.status==="soon"));renderInto("favoritesGrid",favorites.map(id=>projects.find(p=>p.id===id)).filter(Boolean));renderInto("historyGrid",watchHistory.map(id=>projects.find(p=>p.id===id)).filter(Boolean),true);renderCatalog();bindCards()}
+function render(){const published=projects.filter(p=>p.status!=="soon").sort((a,b)=>b.year-a.year);renderHomeHero();renderInto("newGrid",published);renderInto("soonGrid",projects.filter(p=>p.status==="soon"));renderInto("favoritesGrid",favorites.map(id=>projects.find(p=>p.id===id)).filter(Boolean));renderInto("historyGrid",watchHistory.map(id=>projects.find(p=>p.id===id)).filter(Boolean),true);renderCatalog();bindCards()}
 function syncCatalogGenreOptions(){
  const select=$("#genreFilter");if(!select)return;
  const genres=[...new Set(projects.flatMap(p=>p.genres||[]).map(g=>String(g).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ru"));
@@ -361,16 +390,21 @@ if($("#projectLike"))$("#projectLike").onclick=()=>likeShow(currentDetailProject
 if($("#episodePlayer"))$("#episodePlayer").addEventListener("playing",startEpisodeViewSession);
 if($("#videoClose"))$("#videoClose").onclick=closeEpisodePlayer;
 $$("[data-video-close]").forEach(el=>el.addEventListener("click",closeEpisodePlayer));
+function persistLastRoute(route){
+ try{sessionStorage.setItem("animix_last_route",route)}catch(e){}
+}
 function go(page,fromRoute=false){
  const target=$("#"+page+"Page");if(!target)return;
+ let route=location.hash||"#/home";
  if(!fromRoute){
-  let route="#/"+page;
+  route="#/"+page;
   if(page==="project"){
    const project=projects.find(item=>String(item.id)===String(currentDetailProjectId));
    if(project)route="#/project/"+encodeURIComponent(project.slug||project.id);
   }
   if(location.hash!==route)window.history.pushState({animix:true,page}, "", route);
  }
+ persistLastRoute(route);
  document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
  target.classList.add("active");
  document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));
@@ -380,7 +414,16 @@ function go(page,fromRoute=false){
 }
 let pendingProjectSlug=null;
 function restoreRoute(){
- const route=(location.hash||"").replace(/^#\/?/,"");
+ let savedRoute=location.hash||"";
+ if(!savedRoute||savedRoute==="#"){
+  try{savedRoute=sessionStorage.getItem("animix_last_route")||""}catch(e){}
+  if(savedRoute){
+   try{window.history.replaceState(window.history.state||{},"",window.location.pathname+window.location.search+savedRoute)}catch(e){}
+  }
+ }
+ if(!savedRoute)savedRoute="#/home";
+ persistLastRoute(savedRoute);
+ const route=savedRoute.replace(/^#\/?/,"");
  const parts=route.split("/");
  const page=parts[0]||"home";
  if(page==="project"&&parts[1]){
@@ -396,6 +439,8 @@ function restoreRoute(){
  go(allowed.includes(page)?page:"home",true);
 }
 window.addEventListener("popstate",restoreRoute);
+window.addEventListener("hashchange",restoreRoute);
+window.addEventListener("pageshow",restoreRoute);
 $$("[data-page]").forEach(b=>b.addEventListener("click",event=>{if(b.tagName==="A")event.preventDefault();go(b.dataset.page)}));
 $$("[data-close]").forEach(b=>b.addEventListener("click",()=>$("#detailModal").classList.remove("open")));
 
@@ -417,11 +462,11 @@ async function loadProjectsFromDatabase(){
   const {data,error}=await db.from("shows").select("*").eq("is_published",true).order("published_at",{ascending:false,nullsFirst:false});
   if(error){console.warn("ANIMIX database unavailable:",error.message);return}
   if(!Array.isArray(data))return;
-  const signature=JSON.stringify(data.map(s=>[s.id,s.slug,s.title,s.cover_url,s.banner_url,s.description,s.content_type,s.age_rating,s.status,s.genres,s.published_at,s.updated_at]));
+  const signature=JSON.stringify(data.map(s=>[s.id,s.slug,s.title,s.cover_url,s.banner_url,s.description,s.content_type,s.age_rating,s.status,s.genres,s.is_home_featured,s.published_at,s.updated_at]));
   const changed=signature!==lastLoadedProjectsSignature;
   lastLoadedProjectsSignature=signature;
   const previousFavorites=favorites.slice(),previousHistory=watchHistory.slice();
-  projects=data.map(s=>({id:s.id,slug:s.slug,title:s.title,kind:s.content_type==="series"?"series":"film",year:new Date(s.published_at||s.created_at||Date.now()).getFullYear(),publishedAt:new Date(s.published_at||s.created_at||Date.now()).getTime(),rating:"",likes:0,symbol:"♛",glow:"#d6a85e",tag:s.status==="upcoming"?"СКОРО":"ANIMIX",description:s.description||"",progress:0,cover_url:s.cover_url||"",banner_url:s.banner_url||"",age_rating:s.age_rating,status:s.status==="upcoming"?"soon":s.status,genres:s.genres||[]}));
+  projects=data.map(s=>({id:s.id,slug:s.slug,title:s.title,kind:s.content_type==="series"?"series":"film",year:new Date(s.published_at||s.created_at||Date.now()).getFullYear(),publishedAt:new Date(s.published_at||s.created_at||Date.now()).getTime(),rating:"",likes:0,symbol:"♛",glow:"#d6a85e",tag:s.status==="upcoming"?"СКОРО":"ANIMIX",description:s.description||"",progress:0,cover_url:s.cover_url||"",banner_url:s.banner_url||"",age_rating:s.age_rating,status:s.status==="upcoming"?"soon":s.status,genres:s.genres||[],is_home_featured:s.is_home_featured===true}));
   const zahorum=projects.find(p=>p.slug==="samyy-bogatyy-chelovek-zahoruma");
   if(zahorum){favorites=previousFavorites.map(x=>x===2?zahorum.id:x);watchHistory=previousHistory.map(x=>x===2?zahorum.id:x);save()}
   if(changed){
