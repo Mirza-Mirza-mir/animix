@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101116">
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101116"><meta name="robots" content="noindex,nofollow">
 <title>ANIMIX — Админ-панель</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
@@ -28,9 +28,9 @@
 </head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><span class="mark">A</span><span>ANIMIX <span style="color:var(--muted);font-weight:500;letter-spacing:0">/ ADMIN</span></span></div><div class="row"><a href="./">Открыть сайт ↗</a><button id="logout" class="btn secondary hidden">Выйти</button></div></header>
-<section id="authView" class="panel auth"><div class="eyebrow">ЗАКРЫТЫЙ ДОСТУП</div><h1 style="margin:8px 0">Вход владельца</h1><p class="muted">Войди с адресом электронной почты, который будет добавлен в список администраторов ANIMIX.</p>
+<section id="authView" class="panel auth"><div class="eyebrow">ЗАКРЫТЫЙ ДОСТУП</div><h1 style="margin:8px 0">Вход владельца</h1><p class="muted">Закрытый вход для владельца ANIMIX. Доступ к управлению проверяется серверными правилами базы данных.</p>
 <div class="grid"><div class="field full"><label for="email">Электронная почта</label><input id="email" type="email" autocomplete="username" placeholder="you@example.com"></div><div class="field full"><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" placeholder="Не менее 8 символов"></div></div>
-<div class="row" style="margin-top:16px"><button id="login" class="btn">Войти</button><button id="signup" class="btn secondary">Создать аккаунт владельца</button></div><div id="authStatus" class="status"></div>
+<div class="row" style="margin-top:16px"><button id="login" class="btn">Войти в админку</button></div><div id="authStatus" class="status"></div>
 </section>
 <section id="adminView" class="hidden">
 <div class="heading"><div class="eyebrow">УПРАВЛЕНИЕ ПЛАТФОРМОЙ</div><h1>Админ-панель</h1><p id="who" class="muted">ANIMIX</p></div>
@@ -91,26 +91,6 @@ $("#login").onclick=async()=>{
  btn.disabled=true;message($("#authStatus"),"Подключаюсь и проверяю данные…");
  try{await getDb();const {data,error}=await db.auth.signInWithPassword({email,password});if(error)throw error;await enterAdmin(data.user)}
  catch(error){message($("#authStatus"),"Войти не удалось: "+(error.message||"неизвестная ошибка"),true)}
- finally{btn.disabled=false}
-};
-$("#signup").onclick=async()=>{
- const btn=$("#signup"),email=$("#email").value.trim(),password=$("#password").value;
- if(!email){message($("#authStatus"),"Сначала введи электронную почту.",true);$("#email").focus();return}
- if(password.length<8){message($("#authStatus"),"Пароль должен содержать не менее 8 символов.",true);$("#password").focus();return}
- btn.disabled=true;message($("#authStatus"),"Отправляю запрос на создание аккаунта…");
- try{
-   await getDb();
-   const {data,error}=await db.auth.signUp({email,password,options:{emailRedirectTo:location.origin+location.pathname}});
-   if(error)throw error;
-   if(data.user&&!data.session){
-     message($("#authStatus"),"Запрос принят. Проверь почту "+email+" и подтверди адрес по ссылке из письма. После этого вернись сюда и войди.");
-   }else if(data.session){
-     await enterAdmin(data.user);
-     message($("#authStatus"),"Аккаунт создан и вход выполнен.",false);
-   }else{
-     message($("#authStatus"),"Запрос обработан. Проверь почту и попробуй войти после подтверждения.",false);
-   }
- }catch(error){message($("#authStatus"),"Не удалось создать аккаунт: "+(error.message||"проверь соединение и настройки регистрации Supabase"),true)}
  finally{btn.disabled=false}
 };
 $("#logout").onclick=async()=>{try{await db.auth.signOut()}catch(e){}location.reload()};
