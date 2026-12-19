@@ -30,7 +30,7 @@ function card(p,withProgress=false){
  const cover=p.cover_url?'<img class="poster-image" src="'+escapeHtml(p.cover_url)+'" alt="">':"";
  const engagement=engagementCounts[String(p.id)]||{likes:0,views:0};
  const canLike=UUID_RE.test(String(p.id));
- const likeMarkup=canLike?`<div class="card-engagement"><button type="button" class="like-action ${hasLikedShow(p.id)?"liked":""}" data-like-show="${p.id}" aria-pressed="${hasLikedShow(p.id)}">${hasLikedShow(p.id)?"♥":"♡"} Нравится</button><span data-like-count>♥ ${engagement.likes||0}</span><span>▶ ${engagement.views||0}</span></div>`:"";
+ const likeMarkup=canLike?`<div class="card-engagement"><button type="button" class="like-action ${hasLikedShow(p.id)?"liked":""}" data-like-show="${p.id}" aria-pressed="${hasLikedShow(p.id)}">${hasLikedShow(p.id)?"♥":"♡"} Нравится</button><span data-like-count data-show-likes="${p.id}">♥ ${engagement.likes||0}</span><span>▶ ${engagement.views||0}</span></div>`:"";
  return `<article class="media-card" data-open="${p.id}"><div class="poster ${p.cover_url?"has-cover":""}" data-symbol="${p.symbol||"A"}" style="--glow:${p.glow||"#d6a85e"}">${cover}<div class="poster-art"></div><span class="poster-tag">${p.tag||"ANIMIX"}</span><button class="fav-toggle ${favorites.includes(p.id)?"saved":""}" data-fav="${p.id}" aria-label="В избранное">${favorites.includes(p.id)?"♥":"♡"}</button></div><div class="card-info"><div class="card-title-row"><h3 class="card-title">${escapeHtml(p.title)}</h3></div><div class="card-meta">${p.year} · ${p.kind==="series"?"Мультсериал":"Мультфильм"}</div>${likeMarkup}${withProgress&&p.progress?`<div class="progress"><span style="width:${p.progress}%"></span></div>`:""}</div></article>`
 }
 function renderInto(id,items,progress=false){const el=$("#"+id);if(!el)return;el.innerHTML=items.length?items.map(p=>card(p,progress)).join(""):'<div class="empty-state">Пока здесь нет опубликованных проектов.</div>'}
@@ -105,6 +105,7 @@ async function loadEngagementCounts(shouldRender=true){
  engagementCounts=Object.create(null);
  (data||[]).forEach(row=>{engagementCounts[String(row.show_id)]={likes:Number(row.likes_count||0),views:Number(row.views_count||0)}});
  if(shouldRender)render();
+ paintAllEngagementCounts();
  updateProjectEngagementUI();
 }
 function updateProjectEngagementUI(){
@@ -118,6 +119,14 @@ function updateProjectEngagementUI(){
  button.classList.toggle("liked",liked);
  button.setAttribute("aria-pressed",String(liked));
 }
+function paintAllEngagementCounts(){
+ document.querySelectorAll("[data-show-likes]").forEach(element=>{
+  const id=element.dataset.showLikes;
+  const value=engagementCounts[id];
+  if(value)element.textContent="♥ "+Number(value.likes||0);
+ });
+ if(currentDetailProjectId)updateProjectEngagementUI();
+}
 function paintLikeState(id,increment=false){
  const key=String(id);
  const current=engagementCounts[key]||{likes:0,views:0};
@@ -128,8 +137,7 @@ function paintLikeState(id,increment=false){
   button.textContent="♥ Нравится";
   button.classList.add("liked");
   button.setAttribute("aria-pressed","true");
-  const count=button.closest(".card-engagement")?.querySelector("[data-like-count]");
-  if(count)count.textContent="♥ "+current.likes;
+  document.querySelectorAll('[data-show-likes="'+key+'"]').forEach(count=>{count.textContent="♥ "+current.likes});
  });
  if(currentDetailProjectId===key)updateProjectEngagementUI();
 }
