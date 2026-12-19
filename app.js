@@ -1,4 +1,4 @@
-let projects=[{id:2,slug:"samyy-bogatyy-chelovek-zahoruma",title:"Самый богатый человек Захорума",kind:"series",year:2026,symbol:"♛",glow:"#d6a85e",tag:"НОВИНКА",description:"История простого парня, который мечтает выбраться из бедности. Неожиданные встречи и испытания меняют его жизнь.",progress:0,cover_url:"",age_rating:"0+",status:"ongoing",genres:["Приключения"]}];
+let projects=[{id:"40da42d5-65b5-42e5-9c9c-bcbce65b3499",slug:"samyy-bogatyy-chelovek-zahoruma",title:"Самый богатый человек Захорума",kind:"series",year:2026,symbol:"♛",glow:"#d6a85e",tag:"НОВИНКА",description:"История простого парня, который мечтает выбраться из бедности. Неожиданные встречи и испытания меняют его жизнь.",progress:0,cover_url:"",age_rating:"0+",status:"ongoing",genres:["Приключения"]}];
 const SUPABASE_URL="https://ibujqngydrjbverrdnzz.supabase.co";
 const SUPABASE_KEY="sb_publishable_GbigO3xUt-Nt2CvckzhUXQ_orpjh4kS";
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY)||null;
@@ -79,7 +79,7 @@ async function loadProjectEpisodes(showId){
  }).join("")+'</section>').join("");
 }
 async function sendEngagement(payload){
- if(!db)throw new Error("Сервис взаимодействий пока недоступен.");
+ // The edge endpoint only needs fetch; do not make likes depend on the Supabase JS client.
  const response=await fetch(SUPABASE_URL+"/functions/v1/animix-engagement",{
   method:"POST",
   headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY},
@@ -118,7 +118,7 @@ function updateProjectEngagementUI(){
  button.setAttribute("aria-pressed",String(liked));
 }
 async function likeShow(id){
- if(!UUID_RE.test(String(id)))return;
+ if(!UUID_RE.test(String(id))){toast("Проект ещё загружается. Обнови страницу и попробуй снова.");return;}
  if(hasLikedShow(id)){toast("Ты уже отметил этот проект.");return}
  try{
   const result=await sendEngagement({action:"like",target_type:"show",target_id:String(id)});
@@ -128,7 +128,16 @@ async function likeShow(id){
   toast(result.already_liked?"Эта оценка уже учтена.":"Спасибо за оценку!");
  }catch(error){
   const message=String(error.message||"");
-  toast(message.includes("rate_limited")||message.includes("429")?"Слишком много действий. Попробуй чуть позже.":"Не удалось отправить оценку.");
+  console.warn("ANIMIX like failed:",error.status||"",message);
+  const friendly=message.includes("rate_limited")||message.includes("429")?"Слишком много действий. Попробуй чуть позже."
+   :message.includes("origin_not_allowed")?"Адрес сайта не разрешён сервером."
+   :message.includes("invalid_api_key")?"Ключ сайта не совпадает с настройками сервера."
+   :message.includes("client_ip_unavailable")?"Сервер не смог определить подключение. Попробуй позже."
+   :message.includes("server_not_configured")?"Сервис лайков временно не настроен."
+   :message.includes("engagement_write_failed")?"База данных отклонила лайк. Проверь журнал сервера."
+   :message.includes("Failed to fetch")?"Браузер не смог связаться с сервером. Проверь соединение и попробуй снова."
+   :"Не удалось отправить оценку ("+(message||"ошибка сети") + ").";
+  toast(friendly);
  }
 }
 function isDirectVideoUrl(raw){
