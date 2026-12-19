@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=detailpage2">
+  <link rel="stylesheet" href="style.css?v=zahorumseries1">
 </head>
 <body>
   <div class="app-shell">
@@ -90,9 +90,13 @@
           </div>
         </div>
         <div class="episodes-panel">
-          <div class="section-overline">ПРОСМОТР</div>
-          <h2>Серии</h2>
-          <p>Пока здесь нет опубликованных серий. Когда мы добавим первые серии, они появятся на этой странице.</p>
+          <div class="episodes-heading"><div><div class="section-overline">УЖЕ ВЫШЛО</div><h2>Серии</h2></div><span class="episode-count">3 серии</span></div>
+          <div class="episode-list">
+            <article class="episode-item"><span class="episode-number">01</span><div class="episode-info"><strong>Серия 1</strong><small>Первая серия мультсериала</small></div><span class="episode-state">Скоро просмотр</span></article>
+            <article class="episode-item"><span class="episode-number">02</span><div class="episode-info"><strong>Серия 2</strong><small>Вторая серия мультсериала</small></div><span class="episode-state">Скоро просмотр</span></article>
+            <article class="episode-item"><span class="episode-number">03</span><div class="episode-info"><strong>Серия 3</strong><small>Третья серия мультсериала</small></div><span class="episode-state">Скоро просмотр</span></article>
+          </div>
+          <p class="episode-note">Серии уже созданы. Видеопросмотр на сайте подключим отдельно — сейчас кнопок неработающего плеера нет.</p>
         </div>
       </section>
 
@@ -101,6 +105,6 @@
   </div>
   <div id="detailModal" class="modal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close>×</button><div id="modalPoster" class="modal-poster"></div><div class="modal-body"><div class="section-overline" id="modalKind"></div><h2 id="modalTitle"></h2><p id="modalDescription"></p><div class="modal-tags" id="modalTags"></div><div class="modal-actions"><button class="primary-btn" id="watchButton">▶ Смотреть</button><button class="secondary-btn" id="favoriteButton">♡ В избранное</button></div><p class="modal-hint">Демонстрационная карточка. Видео и реальные серии подключим следующим этапом.</p></div></div></div>
   <div id="toast" class="toast"></div>
-  <script src="app.js?v=detailpage5"></script>
+  <script src="app.js?v=zahorumseries1"></script>
 </body>
 </html>
