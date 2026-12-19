@@ -318,11 +318,13 @@ function closeEpisodePlayer(){
  bunnyPlayerInstance=null;kinescopePlayerInstance=null;activePlayerPlaying=false;activePlayerCurrentTime=0;activePlayerKind="native";
  const player=$("#episodePlayer");if(player){player.pause();player.removeAttribute("src");player.load();player.classList.remove("hidden")}
  const container=$("#bunnyPlayerContainer");if(container){container.replaceChildren();container.classList.add("hidden")}
- const modal=$("#videoModal");if(modal){modal.classList.remove("open");modal.setAttribute("aria-hidden","true")}
+ const modal=$("#videoModal");if(modal){modal.classList.remove("open","expanded");modal.setAttribute("aria-hidden","true")}const expandButton=$("#videoExpand");if(expandButton){expandButton.textContent="Увеличить плеер";expandButton.setAttribute("aria-pressed","false")}
  activeVideoEpisodeId=null;activeViewSessionId=null;activeViewStartedAt=0;activeViewHeartbeatCount=0;videoSessionStarting=false;lastTrackedVideoTime=0;viewCountCompleted=false;
 }
 if($("#projectLike"))$("#projectLike").onclick=()=>likeShow(currentDetailProjectId);
 if($("#episodePlayer"))$("#episodePlayer").addEventListener("playing",startEpisodeViewSession);
+function toggleVideoSize(){const modal=$("#videoModal"),button=$("#videoExpand");if(!modal||!button)return;const expanded=modal.classList.toggle("expanded");button.textContent=expanded?"Обычный размер":"Увеличить плеер";button.setAttribute("aria-pressed",String(expanded))}
+if($("#videoExpand"))$("#videoExpand").onclick=toggleVideoSize;
 if($("#videoClose"))$("#videoClose").onclick=closeEpisodePlayer;
 $$("[data-video-close]").forEach(el=>el.addEventListener("click",closeEpisodePlayer));
 function go(page,fromRoute=false){
