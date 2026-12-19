@@ -47,6 +47,7 @@ document.addEventListener("click",async e=>{
 });
 function openDetail(id){
  const p=projects.find(x=>String(x.id)===String(id));if(!p)return;
+ currentDetailProjectId=String(p.id);
  $("#projectKind").textContent=p.kind==="series"?"МУЛЬТСЕРИАЛ":"КОРОТКОМЕТРАЖКА";
  $("#projectTitle").textContent=p.title;
  $("#projectMeta").textContent=p.year+" · "+(p.kind==="series"?"Мультсериал":"Короткометражка")+(p.age_rating?" · "+p.age_rating:"");
@@ -57,6 +58,7 @@ function openDetail(id){
  else if(image) image.remove();
  $("#projectFavorite").textContent=favorites.includes(p.id)?"♥ В избранном":"♡ В избранное";
  $("#projectFavorite").onclick=()=>{favorites=favorites.includes(p.id)?favorites.filter(x=>x!==p.id):[...favorites,p.id];save();$("#projectFavorite").textContent=favorites.includes(p.id)?"♥ В избранном":"♡ В избранное";render();toast(favorites.includes(p.id)?"Добавлено в избранное":"Удалено из избранного")};
+ updateProjectEngagementUI();
  go("project");loadProjectEpisodes(p.id);
 }
 async function loadProjectEpisodes(showId){
@@ -68,8 +70,127 @@ async function loadProjectEpisodes(showId){
  const ordered=(data||[]).map(s=>({...s,episodes:(s.episodes||[]).filter(ep=>ep.is_published).sort((a,b)=>a.episode_number-b.episode_number)})).filter(s=>s.episodes.length);
  const total=ordered.reduce((n,s)=>n+s.episodes.length,0);if(count)count.textContent=total+" "+(total===1?"серия":total<5?"серии":"серий");
  if(!total){root.innerHTML='<p class="empty-note">Опубликованных серий пока нет.</p>';return}
- root.innerHTML=ordered.map(s=>'<section class="episode-season"><h3>'+escapeHtml(s.title||("Сезон "+s.season_number))+'</h3>'+s.episodes.map(ep=>'<article class="episode-item"><span class="episode-number">'+String(ep.episode_number).padStart(2,"0")+'</span><div class="episode-info"><strong>'+escapeHtml(ep.title)+'</strong><small>'+escapeHtml(ep.description||"")+(ep.duration_seconds?" · "+Math.floor(ep.duration_seconds/60)+":"+String(ep.duration_seconds%60).padStart(2,"0"):"")+'</small></div>'+(ep.video_url?'<a class="episode-watch" href="'+escapeHtml(ep.video_url)+'" target="_blank" rel="noopener">Смотреть ↗</a>':'<span class="episode-state">Видео не подключено</span>')+'</article>').join("")+'</section>').join("");
+ root.innerHTML=ordered.map(s=>'<section class="episode-season"><h3>'+escapeHtml(s.title||("Сезон "+s.season_number))+'</h3>'+s.episodes.map(ep=>{
+  const details='<span class="episode-number">'+String(ep.episode_number).padStart(2,"0")+'</span><div class="episode-info"><strong>'+escapeHtml(ep.title)+'</strong><small>'+escapeHtml(ep.description||"")+(ep.duration_seconds?" · "+Math.floor(ep.duration_seconds/60)+":"+String(ep.duration_seconds%60).padStart(2,"0"):"")+'</small></div>';
+  let action='<span class="episode-state">Видео не подключено</span>';
+  if(ep.video_url&&isDirectVideoUrl(ep.video_url))action='<button type="button" class="episode-watch episode-watch-button" data-watch-episode="'+ep.id+'" data-video-url="'+escapeHtml(ep.video_url)+'" data-title="'+escapeHtml(ep.title)+'">Смотреть в ANIMIX ↗</button>';
+  else if(ep.video_url)action='<a class="episode-watch" href="'+escapeHtml(ep.video_url)+'" target="_blank" rel="noopener noreferrer">Открыть видео ↗</a>';
+  return '<article class="episode-item">'+details+action+'</article>';
+ }).join("")+'</section>').join("");
 }
+async function sendEngagement(payload){
+ if(!db)throw new Error("Сервис взаимодействий пока недоступен.");
+ const {data,error}=await db.functions.invoke("animix-engagement",{body:{...payload,viewer_id:getViewerId()}});
+ if(error){console.warn("ANIMIX engagement request failed:",error.message);throw new Error(error.message||"request_failed")}
+ if(data&&data.ok===false)throw new Error(data.error||"request_rejected");
+ return data||{ok:true};
+}
+async function loadEngagementCounts(shouldRender=true){
+ if(!db)return;
+ const ids=projects.map(p=>String(p.id)).filter(id=>UUID_RE.test(id));
+ if(!ids.length)return;
+ const {data,error}=await db.rpc("get_public_engagement_counts",{p_show_ids:ids});
+ if(error){console.warn("Could not load ANIMIX engagement counts:",error.message);return}
+ engagementCounts=Object.create(null);
+ (data||[]).forEach(row=>{engagementCounts[String(row.show_id)]={likes:Number(row.likes_count||0),views:Number(row.views_count||0)}});
+ if(shouldRender)render();
+ updateProjectEngagementUI();
+}
+function updateProjectEngagementUI(){
+ const id=currentDetailProjectId;
+ const stats=$("#projectStats"),button=$("#projectLike");
+ if(!id||!stats||!button)return;
+ const value=engagementCounts[id]||{likes:0,views:0};
+ stats.textContent=(value.likes||0)+" лайков · "+(value.views||0)+" просмотров";
+ const liked=hasLikedShow(id);
+ button.textContent=liked?"♥ Понравилось":"♡ Нравится";
+ button.classList.toggle("liked",liked);
+ button.setAttribute("aria-pressed",String(liked));
+}
+async function likeShow(id){
+ if(!UUID_RE.test(String(id)))return;
+ if(hasLikedShow(id)){toast("Ты уже отметил этот проект.");return}
+ try{
+  const result=await sendEngagement({action:"like",target_type:"show",target_id:String(id)});
+  likedShowIds=[...new Set([...likedShowIds.map(String),String(id)])];
+  try{localStorage.setItem("animix_liked_shows",JSON.stringify(likedShowIds))}catch(e){}
+  await loadEngagementCounts(true);
+  toast(result.already_liked?"Эта оценка уже учтена.":"Спасибо за оценку!");
+ }catch(error){
+  const message=String(error.message||"");
+  toast(message.includes("rate_limited")||message.includes("429")?"Слишком много действий. Попробуй чуть позже.":"Не удалось отправить оценку.");
+ }
+}
+function isDirectVideoUrl(raw){
+ try{const u=new URL(raw);return (u.protocol==="https:"||u.protocol==="http:")&&/\\.(mp4|webm|ogg)$/i.test(u.pathname)}catch(e){return false}
+}
+function openEpisodePlayer(url,title,episodeId){
+ if(!isDirectVideoUrl(url)){window.open(url,"_blank","noopener,noreferrer");return}
+ closeEpisodePlayer();
+ const modal=$("#videoModal"),player=$("#episodePlayer");
+ if(!modal||!player){window.open(url,"_blank","noopener,noreferrer");return}
+ activeVideoEpisodeId=String(episodeId);
+ $("#videoTitle").textContent=title||"Серия ANIMIX";
+ $("#viewStatus").textContent="Просмотр засчитывается после 30 секунд воспроизведения.";
+ modal.classList.add("open");modal.setAttribute("aria-hidden","false");
+ player.src=url;player.load();
+ videoHeartbeatTimer=setInterval(videoHeartbeatTick,10000);
+ player.play().catch(()=>{$("#viewStatus").textContent="Нажми ▶, чтобы начать просмотр."});
+}
+async function startEpisodeViewSession(){
+ if(!activeVideoEpisodeId||!db||activeViewSessionId||videoSessionStarting||viewCountCompleted)return;
+ videoSessionStarting=true;
+ try{
+  const result=await sendEngagement({action:"start_view",target_type:"episode",target_id:activeVideoEpisodeId});
+  activeViewSessionId=result.session_id;
+  activeViewStartedAt=Date.now();
+  activeViewHeartbeatCount=0;
+  lastTrackedVideoTime=$("#episodePlayer").currentTime||0;
+ }catch(error){console.warn("Could not start view session:",error.message)}
+ finally{videoSessionStarting=false}
+}
+async function videoHeartbeatTick(){
+ const player=$("#episodePlayer");
+ if(!player||!activeVideoEpisodeId||player.paused||player.ended)return;
+ if(!activeViewSessionId){await startEpisodeViewSession();return}
+ const advanced=player.currentTime-lastTrackedVideoTime;
+ if(advanced<7.5)return;
+ lastTrackedVideoTime=player.currentTime;
+ try{
+  const beat=await sendEngagement({action:"heartbeat_view",session_id:activeViewSessionId});
+  if(beat.heartbeat_accepted===false)return;
+  activeViewHeartbeatCount=Number(beat.heartbeat_count||activeViewHeartbeatCount+1);
+  if(!viewCountCompleted&&player.currentTime>=30&&Date.now()-activeViewStartedAt>=30000&&activeViewHeartbeatCount>=2){
+   const completed=await sendEngagement({action:"complete_view",session_id:activeViewSessionId});
+   viewCountCompleted=!!(completed.counted||completed.reason==="already_counted_today");
+   activeViewSessionId=null;
+   if(completed.counted){
+    $("#viewStatus").textContent="Просмотр засчитан. Спасибо!";
+    await loadEngagementCounts(true);
+   }else if(viewCountCompleted){
+    $("#viewStatus").textContent="Сегодня этот просмотр уже учтён.";
+   }
+  }
+ }catch(error){
+  const message=String(error.message||"");
+  if(message.includes("session_expired")||message.includes("session_timed_out")||message.includes("410")){
+   activeViewSessionId=null;activeViewStartedAt=0;activeViewHeartbeatCount=0;
+  }else console.warn("View heartbeat failed:",message);
+ }
+}
+function closeEpisodePlayer(){
+ if(videoHeartbeatTimer){clearInterval(videoHeartbeatTimer);videoHeartbeatTimer=null}
+ const player=$("#episodePlayer");
+ if(player){player.pause();player.removeAttribute("src");player.load()}
+ const modal=$("#videoModal");
+ if(modal){modal.classList.remove("open");modal.setAttribute("aria-hidden","true")}
+ activeVideoEpisodeId=null;activeViewSessionId=null;activeViewStartedAt=0;activeViewHeartbeatCount=0;
+ videoSessionStarting=false;lastTrackedVideoTime=0;viewCountCompleted=false;
+}
+if($("#projectLike"))$("#projectLike").onclick=()=>likeShow(currentDetailProjectId);
+if($("#episodePlayer"))$("#episodePlayer").addEventListener("playing",startEpisodeViewSession);
+if($("#videoClose"))$("#videoClose").onclick=closeEpisodePlayer;
+$$("[data-video-close]").forEach(el=>el.addEventListener("click",closeEpisodePlayer));
 function go(page){const target=$("#"+page+"Page");if(!target)return;document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));target.classList.add("active");document.querySelectorAll("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===page));window.scrollTo({top:0,behavior:"smooth"});if(page==="favorites"||page==="history")render();if(page==="catalog")renderCatalog()}
 $$("[data-page]").forEach(b=>b.addEventListener("click",()=>go(b.dataset.page)));
 $("[data-close]").forEach(b=>b.addEventListener("click",()=>$("#detailModal").classList.remove("open")));
@@ -91,5 +212,6 @@ async function loadProjectsFromDatabase(){
  const zahorum=projects.find(p=>p.slug==="samyy-bogatyy-chelovek-zahoruma");
  if(zahorum){favorites=previousFavorites.map(x=>x===2?zahorum.id:x);history=previousHistory.map(x=>x===2?zahorum.id:x);save()}
  render();
+ await loadEngagementCounts(true);
 }
 render();showComments();loadProjectsFromDatabase();
