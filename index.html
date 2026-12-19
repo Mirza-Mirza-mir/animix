@@ -93,7 +93,7 @@
         <div class="episodes-panel">
           <div class="episodes-heading"><div><div class="section-overline">УЖЕ ВЫШЛО</div><h2>Серии</h2></div><span class="episode-count">3 серии</span></div>
           <div class="episode-list" id="projectEpisodeList"><div class="empty-note">Загружаем опубликованные серии…</div></div>
-          <p class="episode-note">Прямые видеофайлы MP4 и WebM открываются во встроенном плеере ANIMIX. Просмотр засчитывается после 5 секунд воспроизведения. Внешние ссылки открываются отдельно и не учитываются в счётчике.</p>
+          <p class="episode-note">Прямые видеофайлы MP4 и WebM открываются во встроенном плеере ANIMIX. Просмотр засчитывается после 1 секунды воспроизведения. Внешние ссылки открываются отдельно и не учитываются в счётчике.</p>
         </div>
       </section>
 
@@ -108,12 +108,12 @@
       <div class="video-modal-heading"><div class="section-overline">ANIMIX PLAYER</div><h2 id="videoTitle">Просмотр серии</h2></div>
       <video id="episodePlayer" controls playsinline preload="metadata"></video>
       <div id="bunnyPlayerContainer" class="hidden"></div>
-      <p id="viewStatus" class="video-view-status">Просмотр засчитывается после 5 секунд воспроизведения.</p>
+      <p id="viewStatus" class="video-view-status">Просмотр засчитывается после 1 секунды воспроизведения.</p>
     </section>
   </div>
   <div id="toast" class="toast"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
   <script src="https://assets.mediadelivery.net/playerjs/playerjs-latest.min.js"></script>
-  <script src="app.js?v=views-5s-1"></script>
+  <script src="app.js?v=views-1s-1"></script>
 </body>
 </html>
