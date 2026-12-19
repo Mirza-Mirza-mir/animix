@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=kinescope-fit1">
+  <link rel="stylesheet" href="style.css?v=publication-stage1">
 </head>
 <body>
   <div class="app-shell">
@@ -65,6 +65,11 @@
       <section id="catalogPage" class="page">
         <div class="page-intro"><div class="section-overline">ВСЕ ИСТОРИИ В ОДНОМ МЕСТЕ</div><h1>Каталог</h1><p>Выбери мультсериал или мультфильм.</p></div>
         <div class="filters"><div class="filter-tabs"><button class="filter-chip selected" data-kind="series">Мультсериалы</button><button class="filter-chip" data-kind="film">Мультфильмы</button></div></div>
+        <div class="catalog-filter-controls">
+          <label>Жанр<select id="genreFilter"><option value="">Все жанры</option></select></label>
+          <label>Статус<select id="statusFilter"><option value="">Все статусы</option><option value="soon">Скоро выйдет</option><option value="ongoing">Выходит</option><option value="completed">Завершён</option></select></label>
+          <label>Сортировка<select id="catalogSort"><option value="newest">Сначала новые</option><option value="popular">По просмотрам</option><option value="likes">По лайкам</option><option value="title">По названию</option></select></label>
+        </div>
         <div id="catalogGrid" class="media-grid catalog-grid"></div>
       </section>
 
@@ -79,6 +84,7 @@
 
       <section id="projectPage" class="page">
         <button class="detail-back" data-page="catalog">← Назад в каталог</button>
+        <div id="projectBanner" class="project-banner hidden"><img id="projectBannerImage" alt=""></div>
         <div class="project-detail">
           <div class="project-cover" id="projectCover"><span id="projectCoverSymbol"></span><small>ANIMIX ORIGINAL</small></div>
           <div class="project-copy">
@@ -114,6 +120,6 @@
   <div id="toast" class="toast"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1"></script>
   <script src="https://assets.mediadelivery.net/playerjs/playerjs-latest.min.js"></script>
-  <script src="app.js?v=views-1s-1"></script>
+  <script src="app.js?v=publication-stage1"></script>
 </body>
 </html>
