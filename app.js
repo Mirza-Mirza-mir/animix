@@ -9,7 +9,7 @@ let engagementCounts=Object.create(null),currentDetailProjectId=null,likedShowId
 let pendingLikeIds=new Set();
 let viewerIdCache=null,activeViewSessionId=null,activeViewStartedAt=0,activeViewHeartbeatCount=0;
 let activeVideoEpisodeId=null,videoHeartbeatTimer=null,videoSessionStarting=false,lastTrackedVideoTime=0,viewCountCompleted=false;
-let bunnyPlayerInstance=null,activePlayerKind="native",activePlayerPlaying=false,activePlayerCurrentTime=0;
+let bunnyPlayerInstance=null,kinescopePlayerInstance=null,kinescopeFactoryPromise=null,activePlayerKind="native",activePlayerPlaying=false,activePlayerCurrentTime=0;
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function getViewerId(){
  if(viewerIdCache)return viewerIdCache;
@@ -196,18 +196,70 @@ function isDirectVideoUrl(raw){
 function isBunnyEmbedUrl(raw){
  try{const u=new URL(raw),parts=u.pathname.split("/").filter(Boolean);return u.protocol==="https:"&&u.hostname==="player.mediadelivery.net"&&parts.length===3&&parts[0]==="embed"&&/^\d+$/.test(parts[1])&&UUID_RE.test(parts[2])}catch(e){return false}
 }
-function currentEpisodeTime(){return activePlayerKind==="bunny"?activePlayerCurrentTime:($("#episodePlayer")?.currentTime||0)}
-function episodeIsPlaying(){return activePlayerKind==="bunny"?activePlayerPlaying:!!($("#episodePlayer")&&!$("#episodePlayer").paused&&!$("#episodePlayer").ended)}
-function openEpisodePlayer(url,title,episodeId){
- const nativeVideo=isDirectVideoUrl(url),bunnyVideo=isBunnyEmbedUrl(url);
- if(!nativeVideo&&!bunnyVideo){window.open(url,"_blank","noopener,noreferrer");return}
+function kinescopeVideoId(raw){
+ try{const u=new URL(raw),parts=u.pathname.split("/").filter(Boolean);return u.protocol==="https:"&&u.hostname==="kinescope.io"&&parts.length===2&&parts[0]==="embed"&&/^[A-Za-z0-9_-]{8,80}$/.test(parts[1])?parts[1]:null}catch(e){return null}
+}
+function getKinescopeFactory(){
+ if(kinescopeFactoryPromise)return kinescopeFactoryPromise;
+ kinescopeFactoryPromise=new Promise((resolve,reject)=>{
+  let settled=false;
+  const timer=setTimeout(()=>{if(!settled){settled=true;kinescopeFactoryPromise=null;reject(new Error("Плеер Kinescope не ответил. Проверь интернет и обнови страницу."))}},20000);
+  const previous=window.onKinescopeIframeAPIReady;
+  window.onKinescopeIframeAPIReady=function(factory){
+   if(typeof previous==="function"){try{previous(factory)}catch(error){console.warn("Previous Kinescope callback failed:",error)}}
+   if(settled)return;
+   settled=true;clearTimeout(timer);resolve(factory);
+  };
+  const script=document.createElement("script");
+  script.src="https://player.kinescope.io/latest/iframe.player.js";
+  script.async=true;
+  script.onerror=()=>{
+   if(settled)return;
+   settled=true;clearTimeout(timer);kinescopeFactoryPromise=null;
+   reject(new Error("Не удалось загрузить плеер Kinescope."));
+  };
+  document.head.appendChild(script);
+ });
+ return kinescopeFactoryPromise;
+}
+function currentEpisodeTime(){return activePlayerKind==="bunny"||activePlayerKind==="kinescope"?activePlayerCurrentTime:($("#episodePlayer")?.currentTime||0)}
+function episodeIsPlaying(){return activePlayerKind==="bunny"||activePlayerKind==="kinescope"?activePlayerPlaying:!!($("#episodePlayer")&&!$("#episodePlayer").paused&&!$("#episodePlayer").ended)}
+async function openEpisodePlayer(url,title,episodeId){
+ const nativeVideo=isDirectVideoUrl(url),bunnyVideo=isBunnyEmbedUrl(url),kinescopeId=kinescopeVideoId(url);
+ if(!nativeVideo&&!bunnyVideo&&!kinescopeId){window.open(url,"_blank","noopener,noreferrer");return}
  closeEpisodePlayer();
  const modal=$("#videoModal"),player=$("#episodePlayer"),container=$("#bunnyPlayerContainer");
  if(!modal||!player||!container){window.open(url,"_blank","noopener,noreferrer");return}
- activeVideoEpisodeId=String(episodeId);activePlayerKind=bunnyVideo?"bunny":"native";activePlayerPlaying=false;activePlayerCurrentTime=0;
+ activeVideoEpisodeId=String(episodeId);
+ activePlayerKind=kinescopeId?"kinescope":bunnyVideo?"bunny":"native";
+ activePlayerPlaying=false;activePlayerCurrentTime=0;
  $("#videoTitle").textContent=title||"Серия ANIMIX";$("#viewStatus").textContent="Просмотр засчитывается после 30 секунд воспроизведения.";
  modal.classList.add("open");modal.setAttribute("aria-hidden","false");
- if(bunnyVideo){
+ if(kinescopeId){
+  player.pause();player.removeAttribute("src");player.load();player.classList.add("hidden");container.classList.remove("hidden");
+  const host=document.createElement("div");host.id="kinescopePlayerHost";container.replaceChildren(host);
+  try{
+   const factory=await getKinescopeFactory();
+   if(activeVideoEpisodeId!==String(episodeId))return;
+   kinescopePlayerInstance=await factory.create("kinescopePlayerHost",{
+    url:"https://kinescope.io/"+kinescopeId,
+    size:{width:"100%",height:"100%"}
+   });
+   if(activeVideoEpisodeId!==String(episodeId)){try{kinescopePlayerInstance?.destroy()}catch(e){}kinescopePlayerInstance=null;return}
+   const kp=kinescopePlayerInstance;
+   kp.on(kp.Events.Playing,()=>{activePlayerPlaying=true;startEpisodeViewSession()});
+   kp.on(kp.Events.Pause,()=>{activePlayerPlaying=false});
+   kp.on(kp.Events.Ended,()=>{activePlayerPlaying=false});
+   kp.on(kp.Events.TimeUpdate,event=>{
+    const seconds=Number(event?.data?.currentTime);
+    if(Number.isFinite(seconds))activePlayerCurrentTime=seconds;
+   });
+   if(kp.Events.Error)kp.on(kp.Events.Error,()=>{$("#viewStatus").textContent="Kinescope не смог воспроизвести видео. Попробуй обновить страницу."});
+  }catch(error){
+   console.warn("Kinescope player failed:",error);
+   $("#viewStatus").textContent=error.message||"Не удалось загрузить плеер Kinescope.";
+  }
+ }else if(bunnyVideo){
   player.pause();player.removeAttribute("src");player.load();player.classList.add("hidden");container.classList.remove("hidden");
   const frame=document.createElement("iframe");frame.src=url+(url.includes("?")?"&":"?")+"autoplay=false&playsinline=true&instance="+encodeURIComponent(String(Date.now()));frame.title=title||"Видео ANIMIX";
   frame.allow="autoplay; encrypted-media; picture-in-picture; fullscreen";frame.allowFullscreen=true;frame.referrerPolicy="strict-origin-when-cross-origin";container.replaceChildren(frame);
@@ -262,7 +314,8 @@ async function videoHeartbeatTick(){
 function closeEpisodePlayer(){
  if(videoHeartbeatTimer){clearInterval(videoHeartbeatTimer);videoHeartbeatTimer=null}
  try{bunnyPlayerInstance?.pause()}catch(e){}
- bunnyPlayerInstance=null;activePlayerPlaying=false;activePlayerCurrentTime=0;activePlayerKind="native";
+ try{const result=kinescopePlayerInstance?.destroy();if(result&&typeof result.catch==="function")result.catch(()=>{})}catch(e){}
+ bunnyPlayerInstance=null;kinescopePlayerInstance=null;activePlayerPlaying=false;activePlayerCurrentTime=0;activePlayerKind="native";
  const player=$("#episodePlayer");if(player){player.pause();player.removeAttribute("src");player.load();player.classList.remove("hidden")}
  const container=$("#bunnyPlayerContainer");if(container){container.replaceChildren();container.classList.add("hidden")}
  const modal=$("#videoModal");if(modal){modal.classList.remove("open");modal.setAttribute("aria-hidden","true")}
