@@ -4,7 +4,7 @@ const SUPABASE_KEY="sb_publishable_GbigO3xUt-Nt2CvckzhUXQ_orpjh4kS";
 const db=window.supabase?.createClient(SUPABASE_URL,SUPABASE_KEY)||null;
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}};
-let favorites=read("animix_favorites",[]),history=read("animix_history",[]),activeKind="series",toastTimer;
+let favorites=read("animix_favorites",[]),watchHistory=read("animix_history",[]),activeKind="series",toastTimer;
 let engagementCounts=Object.create(null),currentDetailProjectId=null,likedShowIds=Array.isArray(read("animix_liked_shows",[]))?read("animix_liked_shows",[]):[];
 let pendingLikeIds=new Set();
 let viewerIdCache=null,activeViewSessionId=null,activeViewStartedAt=0,activeViewHeartbeatCount=0;
@@ -24,7 +24,7 @@ function getViewerId(){
  return id;
 }
 function hasLikedShow(id){return likedShowIds.includes(String(id))}
-function save(){localStorage.setItem("animix_favorites",JSON.stringify(favorites));localStorage.setItem("animix_history",JSON.stringify(history))}
+function save(){localStorage.setItem("animix_favorites",JSON.stringify(favorites));localStorage.setItem("animix_history",JSON.stringify(watchHistory))}
 function toast(msg){const el=$("#toast");el.textContent=msg;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2200)}
 function card(p,withProgress=false){
  const cover=p.cover_url?'<img class="poster-image" src="'+escapeHtml(p.cover_url)+'" alt="">':"";
@@ -34,7 +34,7 @@ function card(p,withProgress=false){
  return `<article class="media-card" data-open="${p.id}"><div class="poster ${p.cover_url?"has-cover":""}" data-symbol="${p.symbol||"A"}" style="--glow:${p.glow||"#d6a85e"}">${cover}<div class="poster-art"></div><span class="poster-tag">${p.tag||"ANIMIX"}</span><button class="fav-toggle ${favorites.includes(p.id)?"saved":""}" data-fav="${p.id}" aria-label="В избранное">${favorites.includes(p.id)?"♥":"♡"}</button></div><div class="card-info"><div class="card-title-row"><h3 class="card-title">${escapeHtml(p.title)}</h3></div><div class="card-meta">${p.year} · ${p.kind==="series"?"Мультсериал":"Мультфильм"}</div>${likeMarkup}<button type="button" class="card-open-button">${p.kind==="series"?"Смотреть серии":"Открыть фильм"} <span>→</span></button>${withProgress&&p.progress?`<div class="progress"><span style="width:${p.progress}%"></span></div>`:""}</div></article>`
 }
 function renderInto(id,items,progress=false){const el=$("#"+id);if(!el)return;el.innerHTML=items.length?items.map(p=>card(p,progress)).join(""):'<div class="empty-state">Пока здесь нет опубликованных проектов.</div>'}
-function render(){const published=projects.filter(p=>p.status!=="soon").sort((a,b)=>b.year-a.year);renderInto("newGrid",published);renderInto("soonGrid",projects.filter(p=>p.status==="soon"));renderInto("favoritesGrid",favorites.map(id=>projects.find(p=>p.id===id)).filter(Boolean));renderInto("historyGrid",history.map(id=>projects.find(p=>p.id===id)).filter(Boolean),true);renderCatalog();bindCards()}
+function render(){const published=projects.filter(p=>p.status!=="soon").sort((a,b)=>b.year-a.year);renderInto("newGrid",published);renderInto("soonGrid",projects.filter(p=>p.status==="soon"));renderInto("favoritesGrid",favorites.map(id=>projects.find(p=>p.id===id)).filter(Boolean));renderInto("historyGrid",watchHistory.map(id=>projects.find(p=>p.id===id)).filter(Boolean),true);renderCatalog();bindCards()}
 function renderCatalog(){const q=$("#searchInput").value.trim().toLowerCase();const items=projects.filter(p=>p.kind===activeKind&&(!q||(p.title+" "+p.description).toLowerCase().includes(q)));renderInto("catalogGrid",items);bindCards()}
 function bindCards(){$("[data-fav]").forEach(b=>{if(b.dataset.bound==="1")return;b.dataset.bound="1";b.onclick=e=>{e.stopPropagation();const id=+b.dataset.fav;favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];save();render();toast(favorites.includes(id)?"Добавлено в избранное":"Удалено из избранного")}})}
 document.addEventListener("click",async e=>{
@@ -97,16 +97,28 @@ async function sendEngagement(payload){
  return data||{ok:true};
 }
 async function loadEngagementCounts(shouldRender=true){
- if(!db)return;
  const ids=projects.map(p=>String(p.id)).filter(id=>UUID_RE.test(id));
  if(!ids.length)return;
- const {data,error}=await db.from("engagement_counts").select("show_id,likes_count,views_count").in("show_id",ids);
- if(error){console.warn("Could not load ANIMIX engagement counts:",error.message);return}
- engagementCounts=Object.create(null);
- (data||[]).forEach(row=>{engagementCounts[String(row.show_id)]={likes:Number(row.likes_count||0),views:Number(row.views_count||0)}});
- if(shouldRender)render();
- paintAllEngagementCounts();
- updateProjectEngagementUI();
+ const query="select=show_id,likes_count,views_count&show_id=in.("+ids.join(",")+")";
+ try{
+  const response=await fetch(SUPABASE_URL+"/rest/v1/engagement_counts?"+query,{
+   method:"GET",
+   headers:{"apikey":SUPABASE_KEY,"Accept":"application/json"},
+   credentials:"omit",
+   cache:"no-store"
+  });
+  if(!response.ok)throw new Error("counter_read_http_"+response.status);
+  const data=await response.json();
+  if(!Array.isArray(data))throw new Error("counter_read_invalid_response");
+  const next=Object.create(null);
+  data.forEach(row=>{next[String(row.show_id)]={likes:Number(row.likes_count||0),views:Number(row.views_count||0)}});
+  engagementCounts=next;
+  if(shouldRender)render();
+  paintAllEngagementCounts();
+  updateProjectEngagementUI();
+ }catch(error){
+  console.warn("Could not load ANIMIX engagement counts:",error.message||error);
+ }
 }
 function updateProjectEngagementUI(){
  const id=currentDetailProjectId;
@@ -255,7 +267,7 @@ function go(page,fromRoute=false){
    const project=projects.find(item=>String(item.id)===String(currentDetailProjectId));
    if(project)route="#/project/"+encodeURIComponent(project.slug||project.id);
   }
-  if(location.hash!==route)history.pushState({animix:true,page}, "", route);
+  if(location.hash!==route)window.history.pushState({animix:true,page}, "", route);
  }
  document.querySelectorAll(".page").forEach(p=>p.classList.remove("active"));
  target.classList.add("active");
@@ -297,10 +309,10 @@ async function loadProjectsFromDatabase(){
  if(!db)return;
  const {data,error}=await db.from("shows").select("*").eq("is_published",true).order("published_at",{ascending:false,nullsFirst:false});
  if(error){console.warn("ANIMIX database unavailable:",error.message);return}
- const previousFavorites=favorites.slice(),previousHistory=history.slice();
+ const previousFavorites=favorites.slice(),previousHistory=watchHistory.slice();
  if(!data||data.length===0)return;projects=(data||[]).map(s=>({id:s.id,slug:s.slug,title:s.title,kind:s.content_type==="series"?"series":"film",year:new Date(s.published_at||s.created_at||Date.now()).getFullYear(),rating:"",likes:0,symbol:"♛",glow:"#d6a85e",tag:s.status==="upcoming"?"СКОРО":"ANIMIX",description:s.description||"",progress:0,cover_url:s.cover_url||"",age_rating:s.age_rating,status:s.status==="upcoming"?"soon":s.status,genres:s.genres||[]}));
  const zahorum=projects.find(p=>p.slug==="samyy-bogatyy-chelovek-zahoruma");
- if(zahorum){favorites=previousFavorites.map(x=>x===2?zahorum.id:x);history=previousHistory.map(x=>x===2?zahorum.id:x);save()}
+ if(zahorum){favorites=previousFavorites.map(x=>x===2?zahorum.id:x);watchHistory=previousHistory.map(x=>x===2?zahorum.id:x);save()}
  render();
  await loadEngagementCounts(true);
  if(pendingProjectSlug)restoreRoute();
