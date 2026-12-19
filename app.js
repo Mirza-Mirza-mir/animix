@@ -36,7 +36,7 @@ function card(p,withProgress=false){
 function renderInto(id,items,progress=false){const el=$("#"+id);if(!el)return;el.innerHTML=items.length?items.map(p=>card(p,progress)).join(""):'<div class="empty-state">Пока здесь нет опубликованных проектов.</div>'}
 function render(){const published=projects.filter(p=>p.status!=="soon").sort((a,b)=>b.year-a.year);renderInto("newGrid",published);renderInto("soonGrid",projects.filter(p=>p.status==="soon"));renderInto("favoritesGrid",favorites.map(id=>projects.find(p=>p.id===id)).filter(Boolean));renderInto("historyGrid",watchHistory.map(id=>projects.find(p=>p.id===id)).filter(Boolean),true);renderCatalog();bindCards()}
 function renderCatalog(){const q=$("#searchInput").value.trim().toLowerCase();const items=projects.filter(p=>p.kind===activeKind&&(!q||(p.title+" "+p.description).toLowerCase().includes(q)));renderInto("catalogGrid",items);bindCards()}
-function bindCards(){$("[data-fav]").forEach(b=>{if(b.dataset.bound==="1")return;b.dataset.bound="1";b.onclick=e=>{e.stopPropagation();const id=+b.dataset.fav;favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];save();render();toast(favorites.includes(id)?"Добавлено в избранное":"Удалено из избранного")}})}
+function bindCards(){$$("[data-fav]").forEach(b=>{if(b.dataset.bound==="1")return;b.dataset.bound="1";b.onclick=e=>{e.stopPropagation();const id=String(b.dataset.fav);favorites=favorites.includes(id)?favorites.filter(x=>x!==id):[...favorites,id];save();render();toast(favorites.includes(id)?"Добавлено в избранное":"Удалено из избранного")}})}
 document.addEventListener("click",async e=>{
  const like=e.target.closest("[data-like-show]");
  if(like){e.preventDefault();e.stopPropagation();await likeShow(like.dataset.likeShow);return}
@@ -294,8 +294,8 @@ function restoreRoute(){
  go(allowed.includes(page)?page:"home",true);
 }
 window.addEventListener("popstate",restoreRoute);
-$("[data-page]").forEach(b=>b.addEventListener("click",event=>{if(b.tagName==="A")event.preventDefault();go(b.dataset.page)}));
-$("[data-close]").forEach(b=>b.addEventListener("click",()=>$("#detailModal").classList.remove("open")));
+$$("[data-page]").forEach(b=>b.addEventListener("click",event=>{if(b.tagName==="A")event.preventDefault();go(b.dataset.page)}));
+$$("[data-close]").forEach(b=>b.addEventListener("click",()=>$("#detailModal").classList.remove("open")));
 
 $$("[data-kind]").forEach(b=>b.onclick=()=>{activeKind=b.dataset.kind;$$("[data-kind]").forEach(x=>x.classList.toggle("selected",x===b));renderCatalog()});
 $("#searchInput").addEventListener("input",e=>{if(e.target.value.trim())go("catalog");renderCatalog()});
@@ -317,4 +317,4 @@ async function loadProjectsFromDatabase(){
  await loadEngagementCounts(true);
  if(pendingProjectSlug)restoreRoute();
 }
-render();showComments();restoreRoute();loadProjectsFromDatabase();
+render();showComments();restoreRoute();loadEngagementCounts(false);loadProjectsFromDatabase();
