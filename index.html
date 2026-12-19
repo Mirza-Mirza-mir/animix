@@ -87,12 +87,13 @@
             <div class="project-meta" id="projectMeta"></div>
             <p id="projectDescription"></p>
             <button class="secondary-btn" id="projectFavorite">♡ В избранное</button>
+            <div class="engagement-detail"><button type="button" class="like-action" id="projectLike" aria-pressed="false">♡ Нравится</button><span id="projectStats">0 лайков · 0 просмотров</span></div>
           </div>
         </div>
         <div class="episodes-panel">
           <div class="episodes-heading"><div><div class="section-overline">УЖЕ ВЫШЛО</div><h2>Серии</h2></div><span class="episode-count">3 серии</span></div>
           <div class="episode-list" id="projectEpisodeList"><div class="empty-note">Загружаем опубликованные серии…</div></div>
-          <p class="episode-note">Здесь отображаются только опубликованные серии выбранного проекта. Видеоплеер сайта подключим отдельным этапом.</p>
+          <p class="episode-note">Прямые видеофайлы MP4 и WebM открываются во встроенном плеере ANIMIX. Просмотр засчитывается после 30 секунд воспроизведения. Внешние ссылки открываются отдельно и не учитываются в счётчике.</p>
         </div>
       </section>
 
@@ -100,8 +101,17 @@
     </main>
   </div>
   <div id="detailModal" class="modal" aria-hidden="true"><div class="modal-backdrop" data-close></div><div class="modal-card"><button class="modal-close" data-close>×</button><div id="modalPoster" class="modal-poster"></div><div class="modal-body"><div class="section-overline" id="modalKind"></div><h2 id="modalTitle"></h2><p id="modalDescription"></p><div class="modal-tags" id="modalTags"></div><div class="modal-actions"><button class="primary-btn" id="watchButton">▶ Смотреть</button><button class="secondary-btn" id="favoriteButton">♡ В избранное</button></div><p class="modal-hint">Демонстрационная карточка. Видео и реальные серии подключим следующим этапом.</p></div></div></div>
+  <div id="videoModal" class="video-modal" aria-hidden="true">
+    <div class="video-modal-backdrop" data-video-close></div>
+    <section class="video-modal-panel" role="dialog" aria-modal="true" aria-labelledby="videoTitle">
+      <button id="videoClose" class="video-modal-close" type="button" aria-label="Закрыть видео">×</button>
+      <div class="video-modal-heading"><div class="section-overline">ANIMIX PLAYER</div><h2 id="videoTitle">Просмотр серии</h2></div>
+      <video id="episodePlayer" controls playsinline preload="metadata"></video>
+      <p id="viewStatus" class="video-view-status">Просмотр засчитывается после 30 секунд воспроизведения.</p>
+    </section>
+  </div>
   <div id="toast" class="toast"></div>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="app.js?v=admin-db2"></script>
+  <script src="app.js?v=engagement1"></script>
 </body>
 </html>
