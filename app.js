@@ -9,6 +9,7 @@ let engagementCounts=Object.create(null),currentDetailProjectId=null,likedShowId
 let pendingLikeIds=new Set();
 let viewerIdCache=null,activeViewSessionId=null,activeViewStartedAt=0,activeViewHeartbeatCount=0;
 let activeVideoEpisodeId=null,videoHeartbeatTimer=null,videoSessionStarting=false,lastTrackedVideoTime=0,viewCountCompleted=false;
+let bunnyPlayerInstance=null,activePlayerKind="native",activePlayerPlaying=false,activePlayerCurrentTime=0;
 const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function getViewerId(){
  if(viewerIdCache)return viewerIdCache;
@@ -74,7 +75,7 @@ async function loadProjectEpisodes(showId){
  root.innerHTML=ordered.map(s=>'<section class="episode-season"><h3>'+escapeHtml(s.title||("Сезон "+s.season_number))+'</h3>'+s.episodes.map(ep=>{
   const details='<span class="episode-number">'+String(ep.episode_number).padStart(2,"0")+'</span><div class="episode-info"><strong>'+escapeHtml(ep.title)+'</strong><small>'+escapeHtml(ep.description||"")+(ep.duration_seconds?" · "+Math.floor(ep.duration_seconds/60)+":"+String(ep.duration_seconds%60).padStart(2,"0"):"")+'</small></div>';
   let action='<span class="episode-state">Видео не подключено</span>';
-  if(ep.video_url&&isDirectVideoUrl(ep.video_url))action='<button type="button" class="episode-watch episode-watch-button" data-watch-episode="'+ep.id+'" data-video-url="'+escapeHtml(ep.video_url)+'" data-title="'+escapeHtml(ep.title)+'">Смотреть в ANIMIX ↗</button>';
+  if(ep.video_url&&(isDirectVideoUrl(ep.video_url)||isBunnyEmbedUrl(ep.video_url)))action='<button type="button" class="episode-watch episode-watch-button" data-watch-episode="'+ep.id+'" data-video-url="'+escapeHtml(ep.video_url)+'" data-title="'+escapeHtml(ep.title)+'">Смотреть в ANIMIX ↗</button>';
   else if(ep.video_url)action='<a class="episode-watch" href="'+escapeHtml(ep.video_url)+'" target="_blank" rel="noopener noreferrer">Открыть видео ↗</a>';
   return '<article class="episode-item">'+details+action+'</article>';
  }).join("")+'</section>').join("");
@@ -192,68 +193,79 @@ async function likeShow(id){
 function isDirectVideoUrl(raw){
  try{const u=new URL(raw);return u.protocol==="https:"&&/\.(mp4|webm|ogg)$/i.test(u.pathname)}catch(e){return false}
 }
+function isBunnyEmbedUrl(raw){
+ try{const u=new URL(raw),parts=u.pathname.split("/").filter(Boolean);return u.protocol==="https:"&&u.hostname==="iframe.mediadelivery.net"&&parts.length===3&&parts[0]==="embed"&&/^\d+$/.test(parts[1])&&UUID_RE.test(parts[2])}catch(e){return false}
+}
+function currentEpisodeTime(){return activePlayerKind==="bunny"?activePlayerCurrentTime:($("#episodePlayer")?.currentTime||0)}
+function episodeIsPlaying(){return activePlayerKind==="bunny"?activePlayerPlaying:!!($("#episodePlayer")&&!$("#episodePlayer").paused&&!$("#episodePlayer").ended)}
 function openEpisodePlayer(url,title,episodeId){
- if(!isDirectVideoUrl(url)){window.open(url,"_blank","noopener,noreferrer");return}
+ const nativeVideo=isDirectVideoUrl(url),bunnyVideo=isBunnyEmbedUrl(url);
+ if(!nativeVideo&&!bunnyVideo){window.open(url,"_blank","noopener,noreferrer");return}
  closeEpisodePlayer();
- const modal=$("#videoModal"),player=$("#episodePlayer");
- if(!modal||!player){window.open(url,"_blank","noopener,noreferrer");return}
- activeVideoEpisodeId=String(episodeId);
- $("#videoTitle").textContent=title||"Серия ANIMIX";
- $("#viewStatus").textContent="Просмотр засчитывается после 30 секунд воспроизведения.";
+ const modal=$("#videoModal"),player=$("#episodePlayer"),container=$("#bunnyPlayerContainer");
+ if(!modal||!player||!container){window.open(url,"_blank","noopener,noreferrer");return}
+ activeVideoEpisodeId=String(episodeId);activePlayerKind=bunnyVideo?"bunny":"native";activePlayerPlaying=false;activePlayerCurrentTime=0;
+ $("#videoTitle").textContent=title||"Серия ANIMIX";$("#viewStatus").textContent="Просмотр засчитывается после 30 секунд воспроизведения.";
  modal.classList.add("open");modal.setAttribute("aria-hidden","false");
- player.src=url;player.load();
+ if(bunnyVideo){
+  player.pause();player.removeAttribute("src");player.load();player.classList.add("hidden");container.classList.remove("hidden");
+  const frame=document.createElement("iframe");frame.src=url+(url.includes("?")?"&":"?")+"autoplay=true";frame.title=title||"Видео ANIMIX";
+  frame.allow="autoplay; fullscreen; picture-in-picture; encrypted-media";frame.allowFullscreen=true;container.replaceChildren(frame);
+  if(window.playerjs?.Player){
+   try{
+    bunnyPlayerInstance=new window.playerjs.Player(frame);
+    bunnyPlayerInstance.on("ready",()=>{try{bunnyPlayerInstance.play()}catch(e){}});
+    bunnyPlayerInstance.on("play",()=>{activePlayerPlaying=true;startEpisodeViewSession()});
+    bunnyPlayerInstance.on("pause",()=>{activePlayerPlaying=false});
+    bunnyPlayerInstance.on("ended",()=>{activePlayerPlaying=false});
+    bunnyPlayerInstance.on("timeupdate",payload=>{try{const info=typeof payload==="string"?JSON.parse(payload):payload||{};const seconds=Number(info.seconds??info.currentTime??0);if(Number.isFinite(seconds))activePlayerCurrentTime=seconds}catch(e){}});
+    bunnyPlayerInstance.on("error",()=>{$("#viewStatus").textContent="Не удалось воспроизвести видео. Попробуй обновить страницу."});
+   }catch(error){console.warn("Bunny Player.js unavailable:",error);$("#viewStatus").textContent="Плеер загружен. Нажми ▶, чтобы начать просмотр."}
+  }else $("#viewStatus").textContent="Плеер загружен. Нажми ▶, чтобы начать просмотр.";
+ }else{
+  container.replaceChildren();container.classList.add("hidden");player.classList.remove("hidden");player.src=url;player.load();
+  player.play().catch(()=>{$("#viewStatus").textContent="Нажми ▶, чтобы начать просмотр."});
+ }
  videoHeartbeatTimer=setInterval(videoHeartbeatTick,10000);
- player.play().catch(()=>{$("#viewStatus").textContent="Нажми ▶, чтобы начать просмотр."});
 }
 async function startEpisodeViewSession(){
  if(!activeVideoEpisodeId||!db||activeViewSessionId||videoSessionStarting||viewCountCompleted)return;
  videoSessionStarting=true;
  try{
   const result=await sendEngagement({action:"start_view",target_type:"episode",target_id:activeVideoEpisodeId});
-  activeViewSessionId=result.session_id;
-  activeViewStartedAt=Date.now();
-  activeViewHeartbeatCount=0;
-  lastTrackedVideoTime=$("#episodePlayer").currentTime||0;
+  activeViewSessionId=result.session_id;activeViewStartedAt=Date.now();activeViewHeartbeatCount=0;lastTrackedVideoTime=currentEpisodeTime();
  }catch(error){console.warn("Could not start view session:",error.message)}
  finally{videoSessionStarting=false}
 }
 async function videoHeartbeatTick(){
- const player=$("#episodePlayer");
- if(!player||!activeVideoEpisodeId||player.paused||player.ended)return;
+ if(!activeVideoEpisodeId||!episodeIsPlaying())return;
  if(!activeViewSessionId){await startEpisodeViewSession();return}
- const advanced=player.currentTime-lastTrackedVideoTime;
- if(advanced<7.5)return;
- lastTrackedVideoTime=player.currentTime;
+ const currentTime=currentEpisodeTime(),advanced=currentTime-lastTrackedVideoTime;
+ if(advanced<7.5)return;lastTrackedVideoTime=currentTime;
  try{
   const beat=await sendEngagement({action:"heartbeat_view",session_id:activeViewSessionId});
   if(beat.heartbeat_accepted===false)return;
   activeViewHeartbeatCount=Number(beat.heartbeat_count||activeViewHeartbeatCount+1);
-  if(!viewCountCompleted&&player.currentTime>=30&&Date.now()-activeViewStartedAt>=30000&&activeViewHeartbeatCount>=2){
+  if(!viewCountCompleted&&currentTime>=30&&Date.now()-activeViewStartedAt>=30000&&activeViewHeartbeatCount>=2){
    const completed=await sendEngagement({action:"complete_view",session_id:activeViewSessionId});
-   viewCountCompleted=!!(completed.counted||completed.reason==="already_counted_today");
-   activeViewSessionId=null;
-   if(completed.counted){
-    $("#viewStatus").textContent="Просмотр засчитан. Спасибо!";
-    await loadEngagementCounts(true);
-   }else if(viewCountCompleted){
-    $("#viewStatus").textContent="Сегодня этот просмотр уже учтён.";
-   }
+   viewCountCompleted=!!(completed.counted||completed.reason==="already_counted_today");activeViewSessionId=null;
+   if(completed.counted){$("#viewStatus").textContent="Просмотр засчитан. Спасибо!";await loadEngagementCounts(true)}
+   else if(viewCountCompleted)$("#viewStatus").textContent="Сегодня этот просмотр уже учтён.";
   }
  }catch(error){
-  const message=String(error.message||"");
-  if(message.includes("session_expired")||message.includes("session_timed_out")||message.includes("410")){
-   activeViewSessionId=null;activeViewStartedAt=0;activeViewHeartbeatCount=0;
-  }else console.warn("View heartbeat failed:",message);
+  const msg=String(error.message||"");
+  if(msg.includes("session_expired")||msg.includes("session_timed_out")||msg.includes("410")){activeViewSessionId=null;activeViewStartedAt=0;activeViewHeartbeatCount=0}
+  else console.warn("View heartbeat failed:",msg);
  }
 }
 function closeEpisodePlayer(){
  if(videoHeartbeatTimer){clearInterval(videoHeartbeatTimer);videoHeartbeatTimer=null}
- const player=$("#episodePlayer");
- if(player){player.pause();player.removeAttribute("src");player.load()}
- const modal=$("#videoModal");
- if(modal){modal.classList.remove("open");modal.setAttribute("aria-hidden","true")}
- activeVideoEpisodeId=null;activeViewSessionId=null;activeViewStartedAt=0;activeViewHeartbeatCount=0;
- videoSessionStarting=false;lastTrackedVideoTime=0;viewCountCompleted=false;
+ try{bunnyPlayerInstance?.pause()}catch(e){}
+ bunnyPlayerInstance=null;activePlayerPlaying=false;activePlayerCurrentTime=0;activePlayerKind="native";
+ const player=$("#episodePlayer");if(player){player.pause();player.removeAttribute("src");player.load();player.classList.remove("hidden")}
+ const container=$("#bunnyPlayerContainer");if(container){container.replaceChildren();container.classList.add("hidden")}
+ const modal=$("#videoModal");if(modal){modal.classList.remove("open");modal.setAttribute("aria-hidden","true")}
+ activeVideoEpisodeId=null;activeViewSessionId=null;activeViewStartedAt=0;activeViewHeartbeatCount=0;videoSessionStarting=false;lastTrackedVideoTime=0;viewCountCompleted=false;
 }
 if($("#projectLike"))$("#projectLike").onclick=()=>likeShow(currentDetailProjectId);
 if($("#episodePlayer"))$("#episodePlayer").addEventListener("playing",startEpisodeViewSession);
@@ -304,7 +316,7 @@ $("#commentForm").onsubmit=e=>{e.preventDefault();const v=$("#commentInput").val
 function showComments(){const arr=read("animix_news_comments",[]);$("#newsComments").innerHTML=arr.length?arr.map(c=>`<div class="comment"><b>${escapeHtml(c.name)}</b>${escapeHtml(c.text)}</div>`).join():'<p class="empty-note">Пока здесь тихо. Стань первым, кто оставит комментарий.</p>'}
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 $("#suggestForm").onsubmit=e=>{e.preventDefault();const inputs=e.target.querySelectorAll("input,textarea");const arr=read("animix_ideas",[]);arr.push({title:inputs[0].value,body:inputs[1].value,date:new Date().toISOString()});localStorage.setItem("animix_ideas",JSON.stringify(arr));e.target.reset();toast("Идея сохранена в этом браузере. Спасибо!")};
-document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape")$("#detailModal").classList.remove("open")});
+document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){closeEpisodePlayer();$("#detailModal").classList.remove("open")}});
 async function loadProjectsFromDatabase(){
  if(!db)return;
  const {data,error}=await db.from("shows").select("*").eq("is_published",true).order("published_at",{ascending:false,nullsFirst:false});
