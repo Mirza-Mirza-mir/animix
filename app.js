@@ -408,16 +408,40 @@ function showComments(){const arr=read("animix_news_comments",[]);$("#newsCommen
 function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
 $("#suggestForm").onsubmit=e=>{e.preventDefault();const inputs=e.target.querySelectorAll("input,textarea");const arr=read("animix_ideas",[]);arr.push({title:inputs[0].value,body:inputs[1].value,date:new Date().toISOString()});localStorage.setItem("animix_ideas",JSON.stringify(arr));e.target.reset();toast("Идея сохранена в этом браузере. Спасибо!")};
 document.addEventListener("keydown",e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();$("#searchInput").focus()}if(e.key==="Escape"){closeEpisodePlayer();$("#detailModal").classList.remove("open")}});
+let projectRefreshPromise=null;
+let lastLoadedProjectsSignature="";
 async function loadProjectsFromDatabase(){
  if(!db)return;
- const {data,error}=await db.from("shows").select("*").eq("is_published",true).order("published_at",{ascending:false,nullsFirst:false});
- if(error){console.warn("ANIMIX database unavailable:",error.message);return}
- const previousFavorites=favorites.slice(),previousHistory=watchHistory.slice();
- if(!data||data.length===0)return;projects=(data||[]).map(s=>({id:s.id,slug:s.slug,title:s.title,kind:s.content_type==="series"?"series":"film",year:new Date(s.published_at||s.created_at||Date.now()).getFullYear(),publishedAt:new Date(s.published_at||s.created_at||Date.now()).getTime(),rating:"",likes:0,symbol:"♛",glow:"#d6a85e",tag:s.status==="upcoming"?"СКОРО":"ANIMIX",description:s.description||"",progress:0,cover_url:s.cover_url||"",banner_url:s.banner_url||"",age_rating:s.age_rating,status:s.status==="upcoming"?"soon":s.status,genres:s.genres||[]}));
- const zahorum=projects.find(p=>p.slug==="samyy-bogatyy-chelovek-zahoruma");
- if(zahorum){favorites=previousFavorites.map(x=>x===2?zahorum.id:x);watchHistory=previousHistory.map(x=>x===2?zahorum.id:x);save()}
- render();
- await loadEngagementCounts(true);
- if(currentDetailProjectId)openDetail(currentDetailProjectId,true);else if(pendingProjectSlug)restoreRoute();
+ if(projectRefreshPromise)return projectRefreshPromise;
+ projectRefreshPromise=(async()=>{
+  const {data,error}=await db.from("shows").select("*").eq("is_published",true).order("published_at",{ascending:false,nullsFirst:false});
+  if(error){console.warn("ANIMIX database unavailable:",error.message);return}
+  if(!Array.isArray(data))return;
+  const signature=JSON.stringify(data.map(s=>[s.id,s.slug,s.title,s.cover_url,s.banner_url,s.description,s.content_type,s.age_rating,s.status,s.genres,s.published_at,s.updated_at]));
+  const changed=signature!==lastLoadedProjectsSignature;
+  lastLoadedProjectsSignature=signature;
+  const previousFavorites=favorites.slice(),previousHistory=watchHistory.slice();
+  projects=data.map(s=>({id:s.id,slug:s.slug,title:s.title,kind:s.content_type==="series"?"series":"film",year:new Date(s.published_at||s.created_at||Date.now()).getFullYear(),publishedAt:new Date(s.published_at||s.created_at||Date.now()).getTime(),rating:"",likes:0,symbol:"♛",glow:"#d6a85e",tag:s.status==="upcoming"?"СКОРО":"ANIMIX",description:s.description||"",progress:0,cover_url:s.cover_url||"",banner_url:s.banner_url||"",age_rating:s.age_rating,status:s.status==="upcoming"?"soon":s.status,genres:s.genres||[]}));
+  const zahorum=projects.find(p=>p.slug==="samyy-bogatyy-chelovek-zahoruma");
+  if(zahorum){favorites=previousFavorites.map(x=>x===2?zahorum.id:x);watchHistory=previousHistory.map(x=>x===2?zahorum.id:x);save()}
+  if(changed){
+   render();
+   if(currentDetailProjectId&&projects.some(p=>String(p.id)===String(currentDetailProjectId)))openDetail(currentDetailProjectId,true);
+   else if(pendingProjectSlug)restoreRoute();
+  }
+  await loadEngagementCounts(false);
+ })();
+ try{await projectRefreshPromise}finally{projectRefreshPromise=null}
 }
+let lastProjectRefreshRequestedAt=0;
+function refreshProjectsWhenVisible(){
+ if(document.visibilityState==="hidden")return;
+ const now=Date.now();
+ if(now-lastProjectRefreshRequestedAt<2500)return;
+ lastProjectRefreshRequestedAt=now;
+ loadProjectsFromDatabase().catch(error=>console.warn("ANIMIX live project refresh failed:",error));
+}
+document.addEventListener("visibilitychange",refreshProjectsWhenVisible);
+window.addEventListener("focus",refreshProjectsWhenVisible);
+setInterval(refreshProjectsWhenVisible,30000);
 render();showComments();restoreRoute();loadEngagementCounts(true);loadProjectsFromDatabase();
