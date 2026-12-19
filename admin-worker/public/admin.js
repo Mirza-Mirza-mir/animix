@@ -5,9 +5,9 @@ async function getDb(){
  if(db)return db;
  if(!dbPromise)dbPromise=(async()=>{
    let mod;
-   try{mod=await import("https://esm.sh/@supabase/supabase-js@2?bundle")}
+   try{mod=await import("https://esm.sh/@supabase/supabase-js@2.120.1?bundle")}
    catch(firstError){
-     try{mod=await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm")}
+     try{mod=await import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.1/+esm")}
      catch(secondError){throw new Error("Не удалось загрузить модуль авторизации. Проверь интернет/VPN и обнови страницу. "+secondError.message)}
    }
    if(!mod.createClient)throw new Error("Библиотека Supabase загрузилась некорректно.");
