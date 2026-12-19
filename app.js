@@ -99,9 +99,9 @@ async function sendEngagement(payload){
 async function loadEngagementCounts(shouldRender=true){
  const ids=projects.map(p=>String(p.id)).filter(id=>UUID_RE.test(id));
  if(!ids.length)return;
- const query="select=show_id,likes_count,views_count&show_id=in.("+ids.join(",")+")";
+ const query=new URLSearchParams({select:"show_id,likes_count,views_count",show_id:"in.("+ids.join(",")+")"});
  try{
-  const response=await fetch(SUPABASE_URL+"/rest/v1/engagement_counts?"+query,{
+  const response=await fetch(SUPABASE_URL+"/rest/v1/engagement_counts?"+query.toString(),{
    method:"GET",
    headers:{"apikey":SUPABASE_KEY,"Accept":"application/json"},
    credentials:"omit",
