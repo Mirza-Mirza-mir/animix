@@ -1,0 +1,7 @@
+{
+ "id":"./","name":"ANIMIX — анимационные истории","short_name":"ANIMIX",
+ "description":"Вертикальные ИИ-сериалы, мультсериалы и фильмы.","lang":"ru",
+ "start_url":"./","scope":"./","display":"standalone","orientation":"any",
+ "background_color":"#0b0d13","theme_color":"#0b0d13",
+ "icons":[{"src":"./icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}
