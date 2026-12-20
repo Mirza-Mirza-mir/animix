@@ -752,9 +752,10 @@ app.post("/api/admin/projects", requireAdmin, requireCsrf, async function (req, 
 });
 app.patch("/api/admin/projects/:id", requireAdmin, requireCsrf, async function (req, res, next) {
   try {
-    const beforeProject = await pool.query("SELECT is_published FROM projects WHERE id = $1", [req.params.id]);
+    const beforeProject = await pool.query("SELECT is_published, published_at FROM projects WHERE id = $1", [req.params.id]);
     if (!beforeProject.rowCount) return sendError(res, 404, "Проект не найден.");
     const wasPublished = beforeProject.rows[0].is_published;
+    const wasEverPublished = !!beforeProject.rows[0].published_at;
     if (req.body && req.body.ageRating && !["0+","6+","12+","16+","18+"].includes(req.body.ageRating)) return sendError(res, 400, "Некорректный возрастной рейтинг.");
     if (req.body && req.body.releaseStatus && !["in_development","coming_soon","ongoing","completed"].includes(req.body.releaseStatus)) return sendError(res, 400, "Некорректный статус.");
     const allowed = {
@@ -787,7 +788,7 @@ app.patch("/api/admin/projects/:id", requireAdmin, requireCsrf, async function (
       values
     );
     if (!result.rowCount) return sendError(res, 404, "Проект не найден.");
-    if (!wasPublished && result.rows[0].is_published) {
+    if (!wasPublished && !wasEverPublished && result.rows[0].is_published) {
       await pool.query(
         "INSERT INTO viewer_notifications (id, viewer_id, category, title, body, target_url) " +
         "SELECT gen_random_uuid(), v.id, 'new_premieres', 'Новая премьера: ' || p.title, 'Проект уже доступен на ANIMIX.', '/#details/' || p.slug " +
@@ -862,11 +863,12 @@ app.post("/api/admin/seasons/:id/episodes", requireAdmin, requireCsrf, async fun
 app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (req, res, next) {
   try {
     const existing = await pool.query(
-      "SELECT e.video_embed_url, e.is_published, s.project_id FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE e.id = $1",
+      "SELECT e.video_embed_url, e.is_published, e.published_at, s.project_id FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE e.id = $1",
       [req.params.id]
     );
     if (!existing.rowCount) return sendError(res, 404, "Серия не найдена.");
     const wasPublished = existing.rows[0].is_published;
+    const wasEverPublished = !!existing.rows[0].published_at;
     if (req.body && req.body.isPublished === true) {
       const candidate = Object.prototype.hasOwnProperty.call(req.body, "videoEmbedUrl") ? safeUrl(req.body.videoEmbedUrl, true) : existing.rows[0].video_embed_url;
       if (!candidate) return sendError(res, 400, "Сначала добавьте ссылку на видео Kinescope.");
@@ -898,7 +900,7 @@ app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (
       values
     );
     if (!result.rowCount) return sendError(res, 404, "Серия не найдена.");
-    if (!wasPublished && result.rows[0].is_published) {
+    if (!wasPublished && !wasEverPublished && result.rows[0].is_published) {
       await pool.query(
         "INSERT INTO viewer_notifications (id, viewer_id, category, title, body, target_url) " +
         "SELECT gen_random_uuid(), v.id, 'followed_projects', 'Новая серия: ' || p.title, $2, '/#watch/' || p.slug || '/' || $1 " +
