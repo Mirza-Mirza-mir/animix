@@ -11,7 +11,7 @@ const bcrypt = require("bcryptjs");
 const { Pool } = require("pg");
 const { rateLimit } = require("express-rate-limit");
 const multer = require("multer");
-const { S3Client, PutObjectCommand } = require("@aws-sdk/client-s3");
+const { S3Client, PutObjectCommand, DeleteObjectCommand } = require("@aws-sdk/client-s3");
 
 const PORT = Number(process.env.PORT || 3000);
 const NODE_ENV = process.env.NODE_ENV || "development";
@@ -1196,6 +1196,45 @@ function detectImageType(buffer) {
   return null;
 }
 
+function getTimewebObjectKey(publicUrl) {
+  if (!S3_PUBLIC_BASE_URL || typeof publicUrl !== "string") return null;
+  const prefix = S3_PUBLIC_BASE_URL + "/";
+  if (!publicUrl.startsWith(prefix)) return null;
+  const encoded = publicUrl.slice(prefix.length).split("?")[0];
+  try {
+    const key = encoded.split("/").map(decodeURIComponent).join("/");
+    return key && !key.split("/").some(part => part === "." || part === "..") ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+async function cleanupReplacedImage(publicUrl) {
+  const objectKey = getTimewebObjectKey(publicUrl);
+  if (!objectKey || !s3Client || !S3_BUCKET) return;
+  try {
+    const references = await pool.query(
+      "SELECT EXISTS (SELECT 1 FROM projects WHERE cover_url = $1 OR banner_url = $1) " +
+      "OR EXISTS (SELECT 1 FROM episodes WHERE thumbnail_url = $1) " +
+      "OR EXISTS (SELECT 1 FROM news WHERE image_url = $1) AS is_referenced",
+      [publicUrl]
+    );
+    if (references.rows[0] && references.rows[0].is_referenced) return;
+
+    const asset = await pool.query(
+      "SELECT id FROM media_assets WHERE storage_provider = 'timeweb_s3' AND bucket_name = $1 AND object_key = $2",
+      [S3_BUCKET, objectKey]
+    );
+    if (!asset.rowCount) return;
+
+    await s3Client.send(new DeleteObjectCommand({ Bucket: S3_BUCKET, Key: objectKey }));
+    await pool.query("DELETE FROM media_assets WHERE id = $1", [asset.rows[0].id]);
+  } catch (error) {
+    // Cleanup must never undo a successful media replacement. A maintenance retry can handle failures.
+    console.error("Previous image cleanup failed:", error && error.name ? error.name : "UnknownError");
+  }
+}
+
 app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin","editor"]), requireCsrf, imageUpload.single("file"), async function (req, res, next) {
   if (!s3Client || !S3_BUCKET || !S3_PUBLIC_BASE_URL) {
     return sendError(res, 503, "Хранилище изображений Timeweb S3 ещё не настроено на сервере.");
@@ -1204,25 +1243,34 @@ app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin",
   if (!file) return sendError(res, 400, "Выбери изображение.");
   const detected = detectImageType(file.buffer);
   if (!detected) return sendError(res, 415, "Поддерживаются только настоящие JPEG, PNG, GIF, WebP и AVIF изображения.");
+
   const targetType = cleanText(req.body && req.body.targetType, 32);
   const targetId = cleanText(req.body && req.body.targetId, 50).toLowerCase();
   if (!validUuid(targetId) || !["project_cover","project_banner","episode_thumbnail"].includes(targetType)) {
     return sendError(res, 400, "Некорректная цель загрузки.");
   }
-  try {
-    let scope = "";
-    if (targetType === "project_cover" || targetType === "project_banner") {
-      const project = await pool.query("SELECT id, slug FROM projects WHERE id = $1", [targetId]);
-      if (!project.rowCount) return sendError(res, 404, "Проект не найден.");
-      scope = "projects/" + project.rows[0].slug + (targetType === "project_cover" ? "/cover" : "/banner");
-    } else {
-      const episode = await pool.query("SELECT id FROM episodes WHERE id = $1", [targetId]);
-      if (!episode.rowCount) return sendError(res, 404, "Серия не найдена.");
-      scope = "episodes/" + targetId + "/thumbnail";
-    }
 
-    const objectKey = "animix/" + scope + "/" + crypto.randomUUID() + "." + detected.ext;
-    const checksum = crypto.createHash("sha256").update(file.buffer).digest("hex");
+  let scope = "";
+  if (targetType === "project_cover" || targetType === "project_banner") {
+    const project = await pool.query("SELECT id, slug FROM projects WHERE id = $1", [targetId]);
+    if (!project.rowCount) return sendError(res, 404, "Проект не найден.");
+    scope = "projects/" + project.rows[0].slug + (targetType === "project_cover" ? "/cover" : "/banner");
+  } else {
+    const episode = await pool.query("SELECT id FROM episodes WHERE id = $1", [targetId]);
+    if (!episode.rowCount) return sendError(res, 404, "Серия не найдена.");
+    scope = "episodes/" + targetId + "/thumbnail";
+  }
+
+  const objectKey = "animix/" + scope + "/" + crypto.randomUUID() + "." + detected.ext;
+  const checksum = crypto.createHash("sha256").update(file.buffer).digest("hex");
+  const encodedKey = objectKey.split("/").map(encodeURIComponent).join("/");
+  const publicUrl = S3_PUBLIC_BASE_URL + "/" + encodedKey;
+  const mediaId = crypto.randomUUID();
+  let objectUploaded = false;
+  let previousUrl = null;
+  const client = await pool.connect();
+
+  try {
     await s3Client.send(new PutObjectCommand({
       Bucket: S3_BUCKET,
       Key: objectKey,
@@ -1232,27 +1280,54 @@ app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin",
       CacheControl: "public, max-age=31536000, immutable",
       Metadata: { "sha256": checksum }
     }));
+    objectUploaded = true;
 
-    const encodedKey = objectKey.split("/").map(encodeURIComponent).join("/");
-    const publicUrl = S3_PUBLIC_BASE_URL + "/" + encodedKey;
-    const mediaId = crypto.randomUUID();
-    await pool.query(
+    await client.query("BEGIN");
+    let current;
+    if (targetType === "project_cover") {
+      current = await client.query("SELECT cover_url AS current_url FROM projects WHERE id = $1 FOR UPDATE", [targetId]);
+    } else if (targetType === "project_banner") {
+      current = await client.query("SELECT banner_url AS current_url FROM projects WHERE id = $1 FOR UPDATE", [targetId]);
+    } else {
+      current = await client.query("SELECT thumbnail_url AS current_url FROM episodes WHERE id = $1 FOR UPDATE", [targetId]);
+    }
+    if (!current.rowCount) {
+      const missing = new Error(targetType === "episode_thumbnail" ? "Серия не найдена." : "Проект не найден.");
+      missing.statusCode = 404;
+      throw missing;
+    }
+    previousUrl = current.rows[0].current_url;
+
+    await client.query(
       "INSERT INTO media_assets (id, storage_provider, bucket_name, object_key, public_url, original_filename, mime_type, size_bytes, checksum_sha256, uploaded_by) " +
       "VALUES ($1,'timeweb_s3',$2,$3,$4,$5,$6,$7,$8,$9)",
       [mediaId, S3_BUCKET, objectKey, publicUrl, cleanText(file.originalname, 240), detected.mime, file.size, checksum, req.session.adminId]
     );
 
     if (targetType === "project_cover") {
-      await pool.query("UPDATE projects SET cover_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
+      await client.query("UPDATE projects SET cover_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
     } else if (targetType === "project_banner") {
-      await pool.query("UPDATE projects SET banner_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
+      await client.query("UPDATE projects SET banner_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
     } else {
-      await pool.query("UPDATE episodes SET thumbnail_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
+      await client.query("UPDATE episodes SET thumbnail_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
     }
+
+    await client.query("COMMIT");
+    if (previousUrl && previousUrl !== publicUrl) await cleanupReplacedImage(previousUrl);
     res.status(201).json({ item: { id: mediaId, url: publicUrl, objectKey, mimeType: detected.mime, sizeBytes: file.size } });
   } catch (error) {
+    try { await client.query("ROLLBACK"); } catch { /* transaction may already be closed */ }
+    if (objectUploaded) {
+      try { await s3Client.send(new DeleteObjectCommand({ Bucket: S3_BUCKET, Key: objectKey })); }
+      catch (cleanupError) {
+        console.error("Failed to remove incomplete image upload:", cleanupError && cleanupError.name ? cleanupError.name : "UnknownError");
+      }
+    }
+    if (error.statusCode) return sendError(res, error.statusCode, error.message);
     console.error("Media upload failed:", error && error.name ? error.name : "UnknownError");
     next(error);
+  } finally {
+    client.release();
   }
 });
 
