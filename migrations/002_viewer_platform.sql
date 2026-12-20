@@ -235,6 +235,12 @@ CREATE TABLE IF NOT EXISTS episode_subtitle_tracks (
   UNIQUE (episode_id, language_code, label)
 );
 CREATE INDEX IF NOT EXISTS episode_subtitle_tracks_order_idx ON episode_subtitle_tracks (episode_id, sort_order);
+ALTER TABLE episode_subtitle_tracks
+  ADD COLUMN IF NOT EXISTS provider_track_id TEXT,
+  ADD COLUMN IF NOT EXISTS provider_status TEXT NOT NULL DEFAULT 'done';
+CREATE UNIQUE INDEX IF NOT EXISTS episode_subtitle_provider_track_unique
+  ON episode_subtitle_tracks (provider_track_id) WHERE provider_track_id IS NOT NULL;
+
 
 -- Daily aggregates allow analytics screens without repeatedly scanning the full event tables.
 CREATE TABLE IF NOT EXISTS episode_daily_stats (
