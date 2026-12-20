@@ -76,7 +76,7 @@ async function loadModeration(){
    api("./api/admin/moderation/reports")
   ]);
   const commentHtml=(comments.items||[]).map(c=>'<article class="project"><div class="project-title">'+esc(c.project_title)+' · '+esc(c.author)+'</div><p>'+esc(c.body)+'</p><div class="muted">'+new Date(c.created_at).toLocaleString("ru-RU")+(c.parent_id?' · Ответ на комментарий':' · Новый комментарий')+'</div><div class="actions"><button class="btn" data-comment="'+c.id+'" data-status="published">Одобрить</button><button class="btn secondary" data-comment="'+c.id+'" data-status="hidden">Скрыть</button><button class="btn secondary" data-comment="'+c.id+'" data-status="rejected">Отклонить</button></div></article>').join("");
-  const reportHtml=(reports.items||[]).map(r=>'<article class="project"><div class="project-title">Жалоба · '+esc(r.project_title)+' · '+esc(r.reporter)+'</div><p>'+esc(r.reason)+'</p><div class="muted">Комментарий: '+esc(r.body)+'</div><div class="actions"><button class="btn secondary" data-report="'+r.id+'" data-status="reviewing">На рассмотрении</button><button class="btn" data-report="'+r.id+'" data-status="resolved">Решено</button><button class="btn secondary" data-report="'+r.id+'" data-status="dismissed">Отклонить жалобу</button></div></article>').join("");
+  const reportHtml=(reports.items||[]).map(r=>'<article class="project"><div class="project-title">Жалоба · '+esc(r.project_title)+' · '+esc(r.reporter)+'</div><p>'+esc(r.reason)+'</p><div class="muted">Комментарий: '+esc(r.body)+'</div><div class="actions"><button class="btn secondary" data-report="'+r.id+'" data-status="reviewing">На рассмотрении</button><button class="btn" data-report="'+r.id+'" data-status="resolved">Решено</button><button class="btn secondary" data-report="'+r.id+'" data-status="resolved" data-action="hide_comment">Скрыть комментарий и решить</button><button class="btn secondary" data-report="'+r.id+'" data-status="dismissed">Отклонить жалобу</button></div></article>').join("");
   $("#moderationList").innerHTML=(commentHtml||'<p class="muted">Нет комментариев на проверке.</p>')+(reportHtml?'<h3>Жалобы зрителей</h3>'+reportHtml:'');
  }catch(e){$("#moderationList").innerHTML='<p class="err">'+esc(e.message)+'</p>'}
 }
@@ -87,7 +87,7 @@ $("#moderationList").addEventListener("click",async e=>{
   if(b.dataset.comment){
    await api("./api/admin/moderation/comments/"+b.dataset.comment,{method:"PATCH",body:JSON.stringify({status:b.dataset.status})});
   }else if(b.dataset.report){
-   await api("./api/admin/moderation/reports/"+b.dataset.report,{method:"PATCH",body:JSON.stringify({status:b.dataset.status})});
+   await api("./api/admin/moderation/reports/"+b.dataset.report,{method:"PATCH",body:JSON.stringify({status:b.dataset.status,action:b.dataset.action||"none"})});
   }
   await loadModeration();
  }catch(err){alert(err.message)}
