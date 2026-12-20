@@ -316,10 +316,33 @@ app.get("/api/public/projects/:slug", async function (req, res, next) {
     res.json(Object.assign({}, project, { seasons: seasons.rows }));
   } catch (error) { next(error); }
 });
-app.get("/api/public/news", async function (_req, res, next) {
+app.get("/api/public/news", async function (req, res, next) {
   try {
-    const result = await pool.query("SELECT id, title, body, image_url, published_at FROM news WHERE is_published = TRUE ORDER BY published_at DESC LIMIT 20");
-    res.json({ items: result.rows });
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const offset = Math.min(10000, Math.max(0, Number(req.query.offset) || 0));
+    const query = cleanText(req.query.q, 100);
+    const search = query ? "%" + query + "%" : null;
+    const [items, count] = await Promise.all([
+      pool.query(
+        "SELECT id, title, body, image_url, published_at FROM news " +
+        "WHERE is_published = TRUE AND ($1::text IS NULL OR title ILIKE $1 OR body ILIKE $1) " +
+        "ORDER BY published_at DESC NULLS LAST, created_at DESC LIMIT $2 OFFSET $3",
+        [search, limit, offset]
+      ),
+      pool.query(
+        "SELECT COUNT(*)::int AS total FROM news " +
+        "WHERE is_published = TRUE AND ($1::text IS NULL OR title ILIKE $1 OR body ILIKE $1)",
+        [search]
+      )
+    ]);
+    const total = count.rows[0].total;
+    res.json({
+      items: items.rows,
+      total,
+      limit,
+      offset,
+      hasMore: offset + items.rowCount < total
+    });
   } catch (error) { next(error); }
 });
 
