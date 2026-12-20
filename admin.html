@@ -8,7 +8,7 @@
 <section id="loginPanel" class="panel"><h1 class="section-title">Вход администратора</h1><p class="muted">Управление каталогом ANIMIX. Доступ защищён учётной записью администратора.</p><label for="email">Электронная почта</label><input id="email" class="field" type="email" autocomplete="username" placeholder="admin@example.com"><label for="password">Пароль</label><input id="password" class="field" type="password" autocomplete="current-password" placeholder="Пароль администратора"><button id="login" class="btn">Войти</button><div id="loginMessage" class="err"></div></section>
 <section id="dashboard" class="hidden">
 <div class="notice">На старте все публикации бесплатные. Видео загружается прямо в Kinescope с прогрессом и возобновлением после обрыва. Для нескольких озвучек подготовь один MKV-файл с аудиодорожками в MKVToolNix и загрузи его как видео. Субтитры SRT/VTT добавляй отдельной кнопкой у серии.</div>
-<section class="panel"><div class="project-head"><div><h2 class="section-title">Добавить проект</h2><p class="muted">Вертикальный сериал, горизонтальный сериал или мультфильм.</p></div><button id="logout" class="btn secondary">Выйти</button></div>
+<section class="panel"><div class="project-head"><div><h2 class="section-title">Добавить проект</h2><p class="muted">Вертикальный сериал, горизонтальный сериал или мультфильм. После создания карточки откроется редактор постера и баннера.</p></div><button id="logout" class="btn secondary">Выйти</button></div>
 <form id="projectForm"><label for="title">Название</label><input id="title" class="field" maxlength="160" required>
 <div class="grid"><div><label for="type">Тип контента</label><select id="type" class="field"><option value="vertical_series">Вертикальный ИИ-сериал · 9:16</option><option value="horizontal_series">Горизонтальный мультсериал · 16:9</option><option value="feature_film">Полнометражный мультфильм</option><option value="short_film">Короткометражный мультфильм</option></select></div><div><label for="age">Возрастной рейтинг</label><select id="age" class="field"><option>0+</option><option>6+</option><option selected>12+</option><option>16+</option><option>18+</option></select></div></div>
 <label for="genres">Жанры (через запятую)</label><input id="genres" class="field" placeholder="Приключения, Фэнтези">
@@ -120,7 +120,35 @@ $("#editProjectForm").addEventListener("submit",async e=>{
   message($("#editProjectMessage"),"Изменения сохранены.",true);await loadProjects();$("#editProjectPanel").classList.add("hidden");
  }catch(err){message($("#editProjectMessage"),err.message,false)}
 });
-$("#projectForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("./api/admin/projects",{method:"POST",body:JSON.stringify({title:$("#title").value,projectType:$("#type").value,ageRating:$("#age").value,genres:$("#genres").value,releaseStatus:$("#status").value,description:$("#description").value,coverUrl:$("#cover").value,bannerUrl:$("#banner").value})});e.currentTarget.reset();message($("#projectMessage"),"Проект добавлен как черновик.",true);await loadProjects()}catch(err){message($("#projectMessage"),err.message,false)}});
+function openProjectEditor(p){
+ if(!p)return;
+ $("#editProjectId").value=p.id;
+ $("#editTitle").value=p.title||"";
+ $("#editDescription").value=p.description||"";
+ $("#editAge").value=p.age_rating||"12+";
+ $("#editStatus").value=p.release_status||"in_development";
+ $("#editGenres").value=Array.isArray(p.genres)?p.genres.join(", "):"";
+ $("#editCover").value=p.cover_url||"";
+ $("#editBanner").value=p.banner_url||"";
+ $("#editFeatured").checked=!!p.is_featured;
+ $("#editProjectPanel").classList.remove("hidden");
+ $("#editProjectPanel").scrollIntoView({behavior:"smooth",block:"start"});
+}
+$("#projectForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ try{
+  const created=await api("./api/admin/projects",{method:"POST",body:JSON.stringify({
+   title:$("#title").value,projectType:$("#type").value,ageRating:$("#age").value,
+   genres:$("#genres").value,releaseStatus:$("#status").value,description:$("#description").value,
+   coverUrl:$("#cover").value,bannerUrl:$("#banner").value
+  })});
+  e.currentTarget.reset();
+  await loadProjects();
+  message($("#projectMessage"),"Проект создан как черновик. Теперь можно добавить постер и баннер.",true);
+  const project=projectsCache.find(x=>x.id===created.item.id);
+  if(project)openProjectEditor(project);
+ }catch(err){message($("#projectMessage"),err.message,false)}
+});
 async function loadProjects(){
  try{
   const d=await api("./api/admin/projects");
@@ -128,7 +156,7 @@ async function loadProjects(){
   $("#projectsList").innerHTML=d.items.length?d.items.map(p=>{
    const isFilm=p.project_type==="feature_film"||p.project_type==="short_film";
    const seasons=(p.seasons||[]).map(season=>{
-    const episodes=(season.episodes||[]).map(ep=>'<div class="muted" style="padding:6px 0 6px 12px;border-top:1px solid #29313f">Серия '+ep.episode_number+': '+esc(ep.title)+' · '+(ep.is_published?"опубликована":"черновик")+' · '+(ep.video_embed_url?"видео добавлено":"нет видео")+' · статус видео: '+esc(ep.video_processing_status||"ready")+(ep.video_error_message?' · '+esc(ep.video_error_message):'')+'<div class="muted">Субтитры: '+((ep.subtitle_tracks||[]).length?(ep.subtitle_tracks||[]).map(st=>esc(st.language_code)).join(", "):"нет")+'</div>'+((ep.subtitle_tracks||[]).map(st=>'<button class="btn secondary" data-delete-subtitle="'+st.id+'">Удалить субтитры '+esc(st.language_code)+'</button>').join(""))+'<div class="actions"><button class="btn secondary" data-edit-episode="'+ep.id+'">Редактировать</button><button class="btn secondary" <button class="btn secondary" data-upload-video="'+ep.id+'" data-title="'+esc(ep.title)+'">Загрузить файл</button><button class="btn secondary" data-upload-subtitle="'+ep.id+'">＋ Субтитры</button><button class="btn secondary" data-episode-publish="'+ep.id+'" data-value="'+(!ep.is_published)+'" data-has-video="'+(!!ep.video_embed_url)+'" data-video-status="'+esc(ep.video_processing_status||"ready")+'">'+(ep.is_published?"Снять с публикации":"Опубликовать серию")+'</button></div></div>').join("");
+    const episodes=(season.episodes||[]).map(ep=>'<div class="muted" style="padding:6px 0 6px 12px;border-top:1px solid #29313f">Серия '+ep.episode_number+': '+esc(ep.title)+' · '+(ep.is_published?"опубликована":"черновик")+' · '+(ep.video_embed_url?"видео добавлено":"нет видео")+' · статус видео: '+esc(ep.video_processing_status||"ready")+(ep.video_error_message?' · '+esc(ep.video_error_message):'')+'<div class="muted">Субтитры: '+((ep.subtitle_tracks||[]).length?(ep.subtitle_tracks||[]).map(st=>esc(st.language_code)).join(", "):"нет")+'</div>'+((ep.subtitle_tracks||[]).map(st=>'<button class="btn secondary" data-delete-subtitle="'+st.id+'">Удалить субтитры '+esc(st.language_code)+'</button>').join(""))+'<div class="actions"><button class="btn secondary" data-edit-episode="'+ep.id+'">Редактировать</button><button class="btn secondary" data-upload-video="'+ep.id+'" data-title="'+esc(ep.title)+'">Загрузить файл</button><button class="btn secondary" data-upload-subtitle="'+ep.id+'">＋ Субтитры</button><button class="btn secondary" data-episode-publish="'+ep.id+'" data-value="'+(!ep.is_published)+'" data-has-video="'+(!!ep.video_embed_url)+'" data-video-status="'+esc(ep.video_processing_status||"ready")+'">'+(ep.is_published?"Снять с публикации":"Опубликовать серию")+'</button></div></div>').join("");
     return '<div style="padding:10px 0;border-top:1px solid #29313f"><div class="project-head"><div><b>'+esc(season.title)+'</b><div class="muted">Сезон '+season.season_number+'</div></div><button class="btn secondary" data-edit-season="'+season.id+'">Редактировать сезон</button></div>'+episodes+'<div class="actions"><button class="btn secondary" data-episode="'+season.id+'" data-next="'+((season.episodes||[]).length+1)+'">＋ Добавить серию</button></div></div>';
    }).join("");
    const addContentButton=isFilm?((p.seasons||[]).length?"":'<button class="btn secondary" data-film="'+p.id+'">＋ Добавить фильм</button>'):'<button class="btn secondary" data-season="'+p.id+'">＋ Добавить сезон</button>';
@@ -272,12 +300,7 @@ $("#projectsList").addEventListener("click",async e=>{
  try{
   if(b.dataset.editProject){
    const p=projectsCache.find(x=>x.id===b.dataset.editProject);if(!p)return;
-   $("#editProjectId").value=p.id;$("#editTitle").value=p.title||"";$("#editDescription").value=p.description||"";
-   $("#editAge").value=p.age_rating||"12+";$("#editStatus").value=p.release_status||"in_development";
-   $("#editGenres").value=Array.isArray(p.genres)?p.genres.join(", "):"";
-   $("#editCover").value=p.cover_url||"";$("#editBanner").value=p.banner_url||"";
-   $("#editFeatured").checked=!!p.is_featured;$("#editProjectPanel").classList.remove("hidden");
-   $("#editProjectPanel").scrollIntoView({behavior:"smooth",block:"start"});return;
+   openProjectEditor(p);return;
   }else if(b.dataset.editSeason){
    const season=projectsCache.flatMap(p=>p.seasons||[]).find(x=>x.id===b.dataset.editSeason);if(!season)return;
    $("#editSeasonId").value=season.id;$("#editSeasonNumber").value=season.season_number;$("#editSeasonTitle").value=season.title||"";
