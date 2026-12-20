@@ -267,6 +267,8 @@ app.post("/api/admin/projects", requireAdmin, requireCsrf, async function (req, 
 });
 app.patch("/api/admin/projects/:id", requireAdmin, requireCsrf, async function (req, res, next) {
   try {
+    if (req.body && req.body.ageRating && !["0+","6+","12+","16+","18+"].includes(req.body.ageRating)) return sendError(res, 400, "Некорректный возрастной рейтинг.");
+    if (req.body && req.body.releaseStatus && !["in_development","coming_soon","ongoing","completed"].includes(req.body.releaseStatus)) return sendError(res, 400, "Некорректный статус.");
     const allowed = {
       title: ["title", function (v) { return cleanText(v, 160); }],
       description: ["description", function (v) { return cleanText(v, 5000); }],
@@ -305,6 +307,14 @@ app.post("/api/admin/projects/:id/seasons", requireAdmin, requireCsrf, async fun
     const title = cleanText(req.body && req.body.title, 120);
     if (!Number.isInteger(seasonNumber) || seasonNumber < 1 || seasonNumber > 100) return sendError(res, 400, "Укажите номер сезона от 1 до 100.");
     if (!title) return sendError(res, 400, "Укажите название сезона.");
+    const project = await pool.query("SELECT project_type FROM projects WHERE id = $1", [req.params.id]);
+    if (!project.rowCount) return sendError(res, 404, "Проект не найден.");
+    const isFilm = project.rows[0].project_type === "feature_film" || project.rows[0].project_type === "short_film";
+    if (isFilm && seasonNumber !== 1) return sendError(res, 400, "Для фильма используется один раздел «Фильм».");
+    if (isFilm) {
+      const existing = await pool.query("SELECT 1 FROM seasons WHERE project_id = $1", [req.params.id]);
+      if (existing.rowCount) return sendError(res, 409, "Раздел фильма уже создан.");
+    }
     const result = await pool.query(
       "INSERT INTO seasons (id, project_id, season_number, title) VALUES ($1,$2,$3,$4) RETURNING id, project_id, season_number, title",
       [crypto.randomUUID(), req.params.id, seasonNumber, title]
@@ -329,6 +339,15 @@ app.post("/api/admin/seasons/:id/episodes", requireAdmin, requireCsrf, async fun
     if (!title) return sendError(res, 400, "Укажите название серии.");
     if (durationSeconds !== null && (!Number.isInteger(durationSeconds) || durationSeconds < 0)) return sendError(res, 400, "Проверьте продолжительность.");
     if (req.body && req.body.videoEmbedUrl && !embedUrl) return sendError(res, 400, "Нужна HTTPS-ссылка на плеер Kinescope.");
+    if (isPublished && !embedUrl) return sendError(res, 400, "Сначала добавьте ссылку на видео Kinescope.");
+    const seasonInfo = await pool.query("SELECT p.project_type FROM seasons s JOIN projects p ON p.id = s.project_id WHERE s.id = $1", [req.params.id]);
+    if (!seasonInfo.rowCount) return sendError(res, 404, "Сезон не найден.");
+    const film = seasonInfo.rows[0].project_type === "feature_film" || seasonInfo.rows[0].project_type === "short_film";
+    if (film && episodeNumber !== 1) return sendError(res, 400, "У фильма используется одна основная версия.");
+    if (film) {
+      const existingFilmEpisode = await pool.query("SELECT 1 FROM episodes WHERE season_id = $1", [req.params.id]);
+      if (existingFilmEpisode.rowCount) return sendError(res, 409, "Версия фильма уже добавлена. Измените ссылку у существующей записи.");
+    }
     const result = await pool.query(
       "INSERT INTO episodes (id, season_id, episode_number, title, description, duration_seconds, video_provider, video_embed_url, thumbnail_url, is_published, published_at) " +
       "VALUES ($1,$2,$3,$4,$5,$6,'kinescope',$7,$8,$9,CASE WHEN $9 THEN NOW() ELSE NULL END) " +
@@ -344,6 +363,12 @@ app.post("/api/admin/seasons/:id/episodes", requireAdmin, requireCsrf, async fun
 });
 app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (req, res, next) {
   try {
+    if (req.body && req.body.isPublished === true) {
+      const existing = await pool.query("SELECT video_embed_url FROM episodes WHERE id = $1", [req.params.id]);
+      if (!existing.rowCount) return sendError(res, 404, "Серия не найдена.");
+      const candidate = Object.prototype.hasOwnProperty.call(req.body, "videoEmbedUrl") ? safeUrl(req.body.videoEmbedUrl, true) : existing.rows[0].video_embed_url;
+      if (!candidate) return sendError(res, 400, "Сначала добавьте ссылку на видео Kinescope.");
+    }
     const allowed = {
       title: ["title", function (v) { return cleanText(v, 160); }],
       description: ["description", function (v) { return cleanText(v, 3000); }],
