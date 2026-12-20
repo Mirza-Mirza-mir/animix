@@ -1317,6 +1317,7 @@ app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin",
     }
 
     await client.query("COMMIT");
+    objectUploaded = false;
     if (previousUrl && previousUrl !== publicUrl) await cleanupReplacedImage(previousUrl);
     res.status(201).json({ item: { id: mediaId, url: publicUrl, objectKey, mimeType: detected.mime, sizeBytes: file.size } });
   } catch (error) {
