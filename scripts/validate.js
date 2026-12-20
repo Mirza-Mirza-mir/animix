@@ -92,6 +92,10 @@ const requiredServerFeatures = [
   "/api/admin/moderation/comments",
   "/api/admin/analytics/overview",
   "/api/admin/media/upload",
+  "DeleteObjectCommand",
+  "cleanupReplacedImage",
+  "SELECT cover_url AS current_url FROM projects WHERE id = $1 FOR UPDATE",
+  "SELECT thumbnail_url AS current_url FROM episodes WHERE id = $1 FOR UPDATE",
   "/api/admin/episodes/:id/video-upload",
   "/api/admin/episodes/:id/subtitles"
 ];
@@ -108,6 +112,20 @@ const requiredFrontendFeatures = [
 ];
 for (const feature of requiredFrontendFeatures) {
   if (!index.includes(feature)) failures.push("index.html: missing expected feature " + feature);
+}
+
+const requiredAdminFeatures = [
+  'data-image-upload="project_cover"',
+  'data-image-upload="project_banner"',
+  'data-image-upload="episode_thumbnail"',
+  "function openProjectEditor(p)",
+  "data-upload-video"
+];
+for (const feature of requiredAdminFeatures) {
+  if (!admin.includes(feature)) failures.push("admin.html: missing expected feature " + feature);
+}
+if (admin.includes('btn secondary" <button')) {
+  failures.push("admin.html: malformed nested button markup in the episode list");
 }
 
 if (failures.length) {
