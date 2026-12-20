@@ -46,6 +46,9 @@ Node.js / Express API intended for Timeweb Cloud App Platform. PostgreSQL stores
 - POST /api/admin/seasons/:id/episodes
 - PATCH /api/admin/episodes/:id
 - POST /api/admin/news
+- POST /api/admin/episodes/:id/video-upload — secure TUS upload initialization; video bytes go directly to Kinescope
+- POST /api/webhooks/kinescope — authenticated Kinescope processing-status webhook
+- GET /api/admin/analytics/overview — moderation and viewing analytics
 - GET /api/admin/moderation/comments
 - PATCH /api/admin/moderation/comments/:id
 - GET /api/admin/moderation/reports
@@ -54,7 +57,7 @@ Node.js / Express API intended for Timeweb Cloud App Platform. PostgreSQL stores
 Admin write routes require a logged-in administrator and session-bound CSRF token. Sessions are stored in PostgreSQL. Login attempts and public engagement routes are rate-limited. Moderation changes are recorded in the audit trail. Admin roles are stored in the database; moderation requires owner, admin or moderator privileges. Kinescope videos use the official IFrame Player API so server-side watch sessions are only counted after verified playback heartbeats.
 
 ## Admin panel
-After deployment, open /admin.html. It allows the administrator to create project drafts, add seasons and episodes, attach Kinescope video links, publish/unpublish projects and episodes, archive projects, add news and moderate guest comments and viewer reports.
+After deployment, open /admin.html. It allows the administrator to create project drafts, add seasons and episodes, upload large video files directly to Kinescope with resumable TUS transfers, attach existing Kinescope video links, publish/unpublish projects and episodes, archive projects, add news, view analytics and moderate guest comments and viewer reports. The Kinescope API token remains on the server.
 
 ## Database
 Database structure is managed by ordered SQL files in migrations/. The server creates schema_migrations and applies each version exactly once inside a transaction protected by a PostgreSQL advisory lock. Migration 001 creates the original catalogue foundation; migration 002 adds anonymous viewers, follows, notifications, comments/replies, moderation, reactions, watch sessions, 30-second qualified views, playback progress, daily analytics, media metadata, audio tracks and subtitle tracks. schema.sql is retained as the original baseline reference and is not the migration runner.
@@ -71,6 +74,11 @@ Set these in the hosting platform, not in Git:
 - ADMIN_PASSWORD — initial admin password, at least 14 characters.
 - NODE_ENV=production
 - PORT — supplied by the hosting platform.
+- KINESCOPE_API_TOKEN — server-only Kinescope API token (UUID format).
+- KINESCOPE_PARENT_ID — Kinescope project or folder UUID where uploaded videos are stored.
+- KINESCOPE_WEBHOOK_LOGIN / KINESCOPE_WEBHOOK_PASSWORD — credentials for HTTP Basic authentication on the Kinescope status webhook.
+
+In the Kinescope dashboard, configure a webhook for `media.update.status` pointing to `https://YOUR-ANIMIX-DOMAIN/api/webhooks/kinescope`, using the same login and password as the server environment variables. Kinescope sends status events such as uploading, processing, done and error; the application maps them to its episode processing state. The API token and webhook password must never be added to GitHub or browser code.
 
 See .env.example for the format. Never upload real secrets to GitHub.
 
