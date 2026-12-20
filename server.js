@@ -503,7 +503,7 @@ app.put("/api/public/projects/:slug/follow", engagementLimiter, async function (
 app.get("/api/public/viewers/:id/notifications", async function (req, res, next) {
   if (!validUuid(req.params.id)) return sendError(res, 400, "Некорректный профиль зрителя.");
   try {
-    const viewer = await pool.query("SELECT id FROM viewer_profiles WHERE id = $1 AND status = 'active'", [req.params.id]);
+    const viewer = await pool.query("SELECT id, notification_preferences FROM viewer_profiles WHERE id = $1 AND status = 'active'", [req.params.id]);
     if (!viewer.rowCount) return sendError(res, 403, "Профиль зрителя недоступен.");
     const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
     const result = await pool.query(
@@ -515,7 +515,7 @@ app.get("/api/public/viewers/:id/notifications", async function (req, res, next)
       "SELECT COUNT(*)::int AS count FROM viewer_notifications WHERE viewer_id = $1 AND read_at IS NULL",
       [req.params.id]
     );
-    res.json({ items: result.rows, unreadCount: unread.rows[0].count });
+    res.json({ items: result.rows, unreadCount: unread.rows[0].count, preferences: viewer.rows[0].notification_preferences });
   } catch (error) { next(error); }
 });
 
