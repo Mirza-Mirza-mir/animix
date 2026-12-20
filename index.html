@@ -24,6 +24,7 @@
 <script>
 (function(){
 "use strict";
+let newsItems=[];
 let projects=[
 {id:"zakh",title:"Самый богатый человек Захорума",type:"horizontal",typeLabel:"Горизонтальный сериал",format:"16:9",genres:["Приключения","Комедия"],rating:"12+",status:"В разработке",episodes:3,likes:0,art:"art-gold",symbol:"✦",kicker:"Анимационный сериал",description:"История о молодом человеке, который ищет своё место в мире Захорума. Проект готовится к публикации на ANIMIX.",seasons:[{name:"Сезон 1",episodes:[{id:"z1",title:"Серия 1",duration:"—"},{id:"z2",title:"Серия 2",duration:"—"},{id:"z3",title:"Серия 3",duration:"—"}]}]},
 {id:"machines",title:"Эпоха последних машин",type:"horizontal",typeLabel:"Горизонтальный сериал",format:"16:9",genres:["Фантастика","Приключения"],rating:"12+",status:"Скоро",episodes:0,likes:0,art:"art-machine",symbol:"◈",kicker:"Научная фантастика",description:"История мира машин, древних архивов и последнего сброса. Проект находится в разработке.",seasons:[]},
@@ -36,10 +37,16 @@ function toast(m){const el=$("#toast");el.textContent=m;el.classList.add("show")
 function art(p){return '<div class="poster '+(p.art||"")+(p.type==="vertical"?" vertical":p.type==="horizontal"?" wide":"")+'">'+(p.coverUrl?'<img class="poster-img" src="'+esc(p.coverUrl)+'" alt="" loading="lazy">':"")+'<span class="poster-symbol">'+esc(p.symbol||"✦")+'</span><span class="poster-status">'+esc(p.status)+'</span><div class="poster-copy"><div class="poster-kicker">'+esc(p.kicker||p.typeLabel)+'</div><div class="poster-name">'+esc(p.title)+'</div></div></div>'}
 function card(p){return '<article class="card" data-open="'+p.id+'">'+art(p)+'<div class="card-title">'+esc(p.title)+'</div><div class="card-meta">'+esc(p.genres.join(" · "))+' · '+esc(p.rating)+'</div><div class="mini-tag">'+esc(p.status)+' <span class="format-badge">'+esc(p.format||"Фильм")+'</span></div></article>'}
 function rail(title,items,sub){if(!items.length)return "";return '<section class="section"><div class="section-head"><div><h2 class="section-title">'+title+'</h2><div class="section-sub">'+sub+'</div></div><button class="text-btn" data-nav="catalog">Весь каталог →</button></div><div class="rail">'+items.map(card).join("")+'</div></section>'}
+function renderNews(){
+ const content=newsItems.length
+  ?'<div class="episode-list">'+newsItems.map(n=>'<article class="episode" style="grid-template-columns:'+(n.image_url?'96px 1fr':'1fr')+'">'+(n.image_url?'<img src="'+esc(n.image_url)+'" alt="" style="width:96px;height:68px;object-fit:cover;border-radius:9px">':'')+'<div><h3>'+esc(n.title)+'</h3><p>'+esc(n.body)+'</p></div></article>').join("")+'</div>'
+  :'<div class="notice"><b>Новости скоро появятся.</b> Здесь будут объявления о премьерах, новых проектах и обновлениях приложения.</div>';
+ return '<section class="section"><div class="section-head"><div><h2 class="section-title">Новости ANIMIX</h2><div class="section-sub">Обновления и объявления площадки</div></div></div>'+content+'</section>';
+}
 function home(){const h=history().map(x=>({x,p:getProject(x.id)})).filter(x=>x.p),recent=projects.slice().reverse(),soon=projects.filter(p=>p.status==="Скоро"||p.episodes===0);
 return '<section class="hero"><div class="hero-content"><div class="eyebrow">Мир анимационных историй</div><h1>Истории,<br>которые оживают.</h1><p>Вертикальные ИИ-сериалы, мультсериалы и фильмы — в одном пространстве.</p><div class="hero-meta"><span class="pill">9:16 · 16:9</span><span class="pill">Бесплатный просмотр</span><span class="pill">ANIMIX</span></div><div class="hero-buttons"><button class="primary-btn" data-nav="catalog">Открыть каталог</button><button class="secondary-btn" data-nav="catalog">Наши проекты</button></div></div></section>'+
 (h.length?'<section class="section"><div class="section-head"><div><h2 class="section-title">Продолжить просмотр</h2><div class="section-sub">История хранится на этом устройстве</div></div></div><div class="rail">'+h.map(({x,p})=>'<div class="continue-card" data-resume="'+p.id+'">'+art(p)+'<div><b>'+esc(p.title)+'</b><div class="card-meta">Продолжить · '+esc(x.episode||"Серия")+'</div><div class="card-meta">Открыть просмотр →</div></div></div>').join("")+'</div></section>':"")+
-rail("Новые проекты",recent,"Истории, которые готовятся к премьере")+rail("Популярное",projects,"Подборка проектов ANIMIX")+rail("Топ по лайкам",projects.slice().sort((a,b)=>b.likes-a.likes),"Рейтинг будет формироваться по реакции зрителей")+'<section class="section"><div class="section-head"><div><h2 class="section-title">Новости ANIMIX</h2><div class="section-sub">Обновления и объявления площадки</div></div></div><div class="notice"><b>Мы готовим запуск ANIMIX.</b> Здесь будут появляться новости о премьерах, новых проектах и обновлениях приложения.</div></section>'+rail("Вертикальные сериалы",projects.filter(p=>p.type==="vertical"),"Короткие серии в формате 9:16")+rail("Горизонтальные мультсериалы",projects.filter(p=>p.type==="horizontal"),"Полноценный экран 16:9")+rail("Скоро на ANIMIX",soon,"Следи за выходом новых историй")+
+rail("Новые проекты",recent,"Истории, которые готовятся к премьере")+rail("Популярное",projects,"Подборка проектов ANIMIX")+rail("Топ по лайкам",projects.slice().sort((a,b)=>b.likes-a.likes),"Рейтинг будет формироваться по реакции зрителей")+renderNews()+rail("Вертикальные сериалы",projects.filter(p=>p.type==="vertical"),"Короткие серии в формате 9:16")+rail("Горизонтальные мультсериалы",projects.filter(p=>p.type==="horizontal"),"Полноценный экран 16:9")+rail("Скоро на ANIMIX",soon,"Следи за выходом новых историй")+
 '<section class="section"><div class="notice"><b>ANIMIX только начинает.</b> Сейчас каталог — демонстрационная основа. Видео подключим через Kinescope после настройки хранилища. Просмотр на старте останется бесплатным.</div></section>'}
 function filtered(){let a=projects.filter(p=>state.filter==="all"||p.type===state.filter);if(state.query){const q=state.query.toLowerCase();a=a.filter(p=>(p.title+" "+p.genres.join(" ")).toLowerCase().includes(q))}if(state.genre!=="all")a=a.filter(p=>p.genres.includes(state.genre));if(state.status!=="all")a=a.filter(p=>p.status===state.status);if(state.sort==="likes")a.sort((x,y)=>y.likes-x.likes);return a}
 function catalog(){const all=filtered(),shown=all.slice(0,state.shown),genres=[...new Set(projects.flatMap(p=>p.genres))].sort();
@@ -89,24 +96,28 @@ window.addEventListener("hashchange",async()=>{const parts=location.hash.slice(1
 async function syncRemoteCatalog(){
  try{
   const response=await fetch("./api/public/catalog",{cache:"no-store"});
-  if(!response.ok)return;
-  const data=await response.json();
-  if(!Array.isArray(data.items)||!data.items.length)return;
-  const statusMap={in_development:"В разработке",coming_soon:"Скоро",ongoing:"Продолжается",completed:"Завершён"};
-  projects=data.items.map(item=>{
-   const vertical=item.project_type==="vertical_series";
-   const film=item.project_type==="feature_film"||item.project_type==="short_film";
-   return {
-    id:item.slug,dbSlug:item.slug,title:item.title,type:vertical?"vertical":film?"film":"horizontal",
-    typeLabel:vertical?"Вертикальный ИИ-сериал":film?(item.project_type==="feature_film"?"Полнометражный мультфильм":"Короткометражный мультфильм"):"Горизонтальный мультсериал",
-    format:item.video_format||(vertical?"9:16":"16:9"),genres:Array.isArray(item.genres)?item.genres:[],
-    rating:item.age_rating||"0+",status:statusMap[item.release_status]||"В разработке",
-    episodes:Number(item.episode_count||0),likes:0,art:vertical?"art-city":"art-machine",
-    symbol:vertical?"⌁":film?"✦":"◈",kicker:vertical?"Вертикальный сериал":film?"Мультфильм":"Анимационный сериал",
-    description:item.description||"",coverUrl:item.cover_url||null,bannerUrl:item.banner_url||null,
-    isFeatured:!!item.is_featured,seasons:[]
-   };
-  });
+  if(response.ok){
+   const data=await response.json();
+   if(Array.isArray(data.items)&&data.items.length){
+    const statusMap={in_development:"В разработке",coming_soon:"Скоро",ongoing:"Продолжается",completed:"Завершён"};
+    projects=data.items.map(item=>{
+     const vertical=item.project_type==="vertical_series";
+     const film=item.project_type==="feature_film"||item.project_type==="short_film";
+     return {
+      id:item.slug,dbSlug:item.slug,title:item.title,type:vertical?"vertical":film?"film":"horizontal",
+      typeLabel:vertical?"Вертикальный ИИ-сериал":film?(item.project_type==="feature_film"?"Полнометражный мультфильм":"Короткометражный мультфильм"):"Горизонтальный мультсериал",
+      format:item.video_format||(vertical?"9:16":"16:9"),genres:Array.isArray(item.genres)?item.genres:[],
+      rating:item.age_rating||"0+",status:statusMap[item.release_status]||"В разработке",
+      episodes:Number(item.episode_count||0),likes:0,art:vertical?"art-city":"art-machine",
+      symbol:vertical?"⌁":film?"✦":"◈",kicker:vertical?"Вертикальный сериал":film?"Мультфильм":"Анимационный сериал",
+      description:item.description||"",coverUrl:item.cover_url||null,bannerUrl:item.banner_url||null,
+      isFeatured:!!item.is_featured,seasons:[]
+     };
+    });
+   }
+  }
+  const newsResponse=await fetch("./api/public/news",{cache:"no-store"});
+  if(newsResponse.ok){const newsData=await newsResponse.json();newsItems=Array.isArray(newsData.items)?newsData.items:[];}
   render();
   if(state.page==="details"||state.page==="watch")await hydrateProject(state.id);
   if(state.page==="details"||state.page==="watch")render();
