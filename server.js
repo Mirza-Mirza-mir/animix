@@ -1130,6 +1130,13 @@ app.post("/api/admin/episodes/:id/subtitles", requireAdmin, requireRoles(["owner
   const extension = path.extname(file.originalname || "").toLowerCase();
   if (![".vtt",".srt"].includes(extension)) return sendError(res, 415, "Поддерживаются только файлы VTT и SRT.");
   if (file.buffer.includes(0)) return sendError(res, 415, "Файл субтитров должен быть текстовым.");
+  const subtitleText = file.buffer.toString("utf8").replace(/^\\uFEFF/, "");
+  if (extension === ".vtt" && !/^WEBVTT(?:[ \\t].*)?$/m.test(subtitleText.slice(0, 200))) {
+    return sendError(res, 415, "Файл VTT должен начинаться с заголовка WEBVTT.");
+  }
+  if (extension === ".srt" && !/\\d{2}:\\d{2}:\\d{2}[,.]\\d{3}\\s+-->\\s+\\d{2}:\\d{2}:\\d{2}[,.]\\d{3}/.test(subtitleText)) {
+    return sendError(res, 415, "Файл SRT не содержит корректных временных меток.");
+  }
   const apiToken = String(process.env.KINESCOPE_API_TOKEN || "").trim();
   if (!apiToken || !validUuid(apiToken)) return sendError(res, 503, "API-токен Kinescope не настроен на сервере.");
   try {
@@ -1182,6 +1189,9 @@ app.delete("/api/admin/subtitles/:id", requireAdmin, requireRoles(["owner","admi
     );
     if (!result.rowCount) return sendError(res, 404, "Дорожка субтитров не найдена.");
     const track = result.rows[0];
+    if (track.provider_track_id && track.provider_video_id && (!apiToken || !validUuid(apiToken))) {
+      return sendError(res, 503, "Для удаления дорожки требуется API-токен Kinescope.");
+    }
     if (track.provider_track_id && track.provider_video_id && apiToken) {
       const remote = await fetch(
         "https://api.kinescope.io/v1/videos/" + encodeURIComponent(track.provider_video_id) + "/subtitles/" + encodeURIComponent(track.provider_track_id),
@@ -1417,8 +1427,14 @@ app.get("/sw.js", function (_req, res) { res.type("application/javascript"); sen
 app.get("/icon.svg", function (_req, res) { res.type("image/svg+xml"); sendStatic(res, "icon.svg"); });
 
 app.use(function (error, _req, res, _next) {
-  console.error(error);
   if (res.headersSent) return;
+  if (error && error.code === "LIMIT_FILE_SIZE") {
+    return res.status(413).json({ error: "Файл субтитров не должен превышать 5 МБ." });
+  }
+  if (error && error.name === "MulterError") {
+    return res.status(400).json({ error: "Не удалось принять файл субтитров. Проверь формат и размер." });
+  }
+  console.error(error);
   res.status(500).json({ error: "Внутренняя ошибка сервера." });
 });
 
