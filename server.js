@@ -827,12 +827,14 @@ app.post("/api/admin/projects", requireAdmin, requireCsrf, async function (req, 
     res.status(201).json({ item: result.rows[0] });
   } catch (error) { next(error); }
 });
-app.patch("/api/admin/projects/:id", requireAdmin, requireCsrf, async function (req, res, next) {
+app.patch("/api/admin/projects/:id", requireAdmin, requireRoles(["owner","admin","editor"]), requireCsrf, async function (req, res, next) {
   try {
-    const beforeProject = await pool.query("SELECT is_published, published_at FROM projects WHERE id = $1", [req.params.id]);
+    const beforeProject = await pool.query("SELECT is_published, published_at, cover_url, banner_url FROM projects WHERE id = $1", [req.params.id]);
     if (!beforeProject.rowCount) return sendError(res, 404, "Проект не найден.");
     const wasPublished = beforeProject.rows[0].is_published;
     const wasEverPublished = !!beforeProject.rows[0].published_at;
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl") && req.body.coverUrl && !safeUrl(req.body.coverUrl, false)) return sendError(res, 400, "Укажите корректную HTTPS-ссылку на постер.");
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "bannerUrl") && req.body.bannerUrl && !safeUrl(req.body.bannerUrl, false)) return sendError(res, 400, "Укажите корректную HTTPS-ссылку на баннер.");
     if (req.body && req.body.ageRating && !["0+","6+","12+","16+","18+"].includes(req.body.ageRating)) return sendError(res, 400, "Некорректный возрастной рейтинг.");
     if (req.body && req.body.releaseStatus && !["in_development","coming_soon","ongoing","completed"].includes(req.body.releaseStatus)) return sendError(res, 400, "Некорректный статус.");
     const allowed = {
@@ -873,6 +875,14 @@ app.patch("/api/admin/projects/:id", requireAdmin, requireCsrf, async function (
         "AND COALESCE((v.notification_preferences->>'new_premieres')::boolean, TRUE)",
         [req.params.id]
       );
+    }
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "coverUrl")) {
+      const nextCover = req.body.coverUrl ? safeUrl(req.body.coverUrl, false) : null;
+      if (beforeProject.rows[0].cover_url && beforeProject.rows[0].cover_url !== nextCover) await cleanupReplacedImage(beforeProject.rows[0].cover_url);
+    }
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "bannerUrl")) {
+      const nextBanner = req.body.bannerUrl ? safeUrl(req.body.bannerUrl, false) : null;
+      if (beforeProject.rows[0].banner_url && beforeProject.rows[0].banner_url !== nextBanner) await cleanupReplacedImage(beforeProject.rows[0].banner_url);
     }
     res.json({ item: result.rows[0] });
   } catch (error) { next(error); }
@@ -1002,17 +1012,18 @@ app.post("/api/admin/seasons/:id/episodes", requireAdmin, requireCsrf, async fun
     next(error);
   }
 });
-app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (req, res, next) {
+app.patch("/api/admin/episodes/:id", requireAdmin, requireRoles(["owner","admin","editor"]), requireCsrf, async function (req, res, next) {
   try {
     if (Object.prototype.hasOwnProperty.call(req.body || {}, "durationSeconds")) {
       const duration = req.body.durationSeconds === null || req.body.durationSeconds === "" ? null : Number(req.body.durationSeconds);
       if (duration !== null && (!Number.isInteger(duration) || duration < 0 || duration > 86400)) return sendError(res, 400, "Продолжительность должна быть от 0 до 24 часов.");
     }
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "thumbnailUrl") && req.body.thumbnailUrl && !safeUrl(req.body.thumbnailUrl, false)) return sendError(res, 400, "Укажите корректную HTTPS-ссылку на миниатюру.");
     if (Object.prototype.hasOwnProperty.call(req.body || {}, "primaryLanguage") && !validLanguageCode(req.body.primaryLanguage)) {
       return sendError(res, 400, "Укажите корректный код языка, например ru или en-US.");
     }
     const existing = await pool.query(
-      "SELECT e.video_embed_url, e.is_published, e.published_at, e.video_processing_status, s.project_id FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE e.id = $1",
+      "SELECT e.video_embed_url, e.thumbnail_url, e.is_published, e.published_at, e.video_processing_status, s.project_id FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE e.id = $1",
       [req.params.id]
     );
     if (!existing.rowCount) return sendError(res, 404, "Серия не найдена.");
@@ -1068,6 +1079,10 @@ app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (
         "AND COALESCE((v.notification_preferences->>'followed_projects')::boolean, TRUE)",
         [req.params.id, result.rows[0].title, existing.rows[0].project_id]
       );
+    }
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "thumbnailUrl")) {
+      const nextThumbnail = req.body.thumbnailUrl ? safeUrl(req.body.thumbnailUrl, false) : null;
+      if (existing.rows[0].thumbnail_url && existing.rows[0].thumbnail_url !== nextThumbnail) await cleanupReplacedImage(existing.rows[0].thumbnail_url);
     }
     res.json({ item: result.rows[0] });
   } catch (error) { next(error); }
@@ -1526,6 +1541,7 @@ app.patch("/api/admin/news/:id", requireAdmin, requireRoles(["owner","admin","ed
       ]
     );
     await client.query("COMMIT");
+    if (before.image_url && before.image_url !== nextImage) await cleanupReplacedImage(before.image_url);
     res.json({ item: updated.rows[0] });
   } catch (error) {
     try { await client.query("ROLLBACK"); } catch { /* transaction may already be closed */ }
