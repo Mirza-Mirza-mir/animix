@@ -96,7 +96,7 @@ The repository now contains more than the original static preview. The following
 - Cancellable 10-second next-episode countdown.
 - Admin analytics API and dashboard for views, watch time, active viewers, top projects and moderation load.
 - Kinescope resumable TUS upload initialization from the admin panel. The browser sends the video file directly to Kinescope; the API token stays on the server. An authenticated webhook updates processing state.
-- Timeweb S3 image uploads for project posters, banners and episode thumbnails, with server-side file-signature validation and media metadata records.
+- Timeweb S3 image uploads for project posters, banners, episode thumbnails and news images, with server-side file-signature validation and media metadata records.
 - Visual admin forms for editing projects, seasons and episodes; creating seasons and episodes; and atomically creating the film section plus its main episode. Video URLs and subtitle language are entered through form fields rather than browser prompt dialogs.
 
 The code is syntactically checked, but database migrations, SQL queries, image uploads to a real bucket, browser player behavior, TUS upload, webhooks and concurrent traffic still need integration/runtime tests after the infrastructure exists. GitHub Pages remains a static preview and cannot run these backend features.
