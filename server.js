@@ -282,7 +282,8 @@ app.get("/api/public/projects/:slug/stats", async function (req, res, next) {
       "SELECT " +
       "(SELECT COUNT(*)::int FROM viewer_project_reactions WHERE project_id = $1 AND reaction = 'like') AS likes, " +
       "(SELECT COUNT(*)::int FROM comments WHERE project_id = $1 AND moderation_status = 'published') AS comments, " +
-      "CASE WHEN $2::uuid IS NULL THEN NULL ELSE (SELECT reaction FROM viewer_project_reactions WHERE project_id = $1 AND viewer_id = $2) END AS viewer_reaction",
+      "CASE WHEN $2::uuid IS NULL THEN NULL ELSE (SELECT reaction FROM viewer_project_reactions WHERE project_id = $1 AND viewer_id = $2) END AS viewer_reaction, " +
+      "CASE WHEN $2::uuid IS NULL THEN FALSE ELSE EXISTS (SELECT 1 FROM viewer_project_subscriptions WHERE project_id = $1 AND viewer_id = $2) END AS viewer_following",
       [project.rows[0].id, viewerId]
     );
     res.json(result.rows[0]);
@@ -473,6 +474,82 @@ app.post("/api/public/comments/:id/reports", engagementLimiter, async function (
     if (error.code === "23503") return sendError(res, 404, "Комментарий не найден.");
     next(error);
   }
+});
+
+app.put("/api/public/projects/:slug/follow", engagementLimiter, async function (req, res, next) {
+  const viewerId = cleanText(req.body && req.body.viewerId, 50).toLowerCase();
+  const following = req.body && req.body.following === true;
+  if (!validUuid(viewerId)) return sendError(res, 400, "Сначала создайте профиль зрителя.");
+  try {
+    const viewer = await pool.query("SELECT id FROM viewer_profiles WHERE id = $1 AND status = 'active'", [viewerId]);
+    if (!viewer.rowCount) return sendError(res, 403, "Профиль зрителя недоступен.");
+    const project = await pool.query(
+      "SELECT id FROM projects WHERE slug = $1 AND is_published = TRUE AND is_archived = FALSE",
+      [req.params.slug]
+    );
+    if (!project.rowCount) return sendError(res, 404, "Проект не найден.");
+    if (following) {
+      await pool.query(
+        "INSERT INTO viewer_project_subscriptions (viewer_id, project_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",
+        [viewerId, project.rows[0].id]
+      );
+    } else {
+      await pool.query("DELETE FROM viewer_project_subscriptions WHERE viewer_id = $1 AND project_id = $2", [viewerId, project.rows[0].id]);
+    }
+    res.json({ following });
+  } catch (error) { next(error); }
+});
+
+app.get("/api/public/viewers/:id/notifications", async function (req, res, next) {
+  if (!validUuid(req.params.id)) return sendError(res, 400, "Некорректный профиль зрителя.");
+  try {
+    const viewer = await pool.query("SELECT id FROM viewer_profiles WHERE id = $1 AND status = 'active'", [req.params.id]);
+    if (!viewer.rowCount) return sendError(res, 403, "Профиль зрителя недоступен.");
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 30));
+    const result = await pool.query(
+      "SELECT id, category, title, body, target_url, created_at, read_at FROM viewer_notifications " +
+      "WHERE viewer_id = $1 ORDER BY created_at DESC LIMIT $2",
+      [req.params.id, limit]
+    );
+    const unread = await pool.query(
+      "SELECT COUNT(*)::int AS count FROM viewer_notifications WHERE viewer_id = $1 AND read_at IS NULL",
+      [req.params.id]
+    );
+    res.json({ items: result.rows, unreadCount: unread.rows[0].count });
+  } catch (error) { next(error); }
+});
+
+app.patch("/api/public/viewers/:id/preferences", engagementLimiter, async function (req, res, next) {
+  const allowed = ["new_premieres","followed_projects","animix_news","comment_replies"];
+  const incoming = req.body && req.body.preferences;
+  if (!validUuid(req.params.id) || !incoming || typeof incoming !== "object" || Array.isArray(incoming)) {
+    return sendError(res, 400, "Некорректные настройки уведомлений.");
+  }
+  for (const key of Object.keys(incoming)) {
+    if (!allowed.includes(key) || typeof incoming[key] !== "boolean") return sendError(res, 400, "Проверьте категории уведомлений.");
+  }
+  try {
+    const result = await pool.query(
+      "UPDATE viewer_profiles SET notification_preferences = notification_preferences || $2::jsonb, last_seen_at = NOW() " +
+      "WHERE id = $1 AND status = 'active' RETURNING notification_preferences",
+      [req.params.id, JSON.stringify(incoming)]
+    );
+    if (!result.rowCount) return sendError(res, 403, "Профиль зрителя недоступен.");
+    res.json({ preferences: result.rows[0].notification_preferences });
+  } catch (error) { next(error); }
+});
+
+app.patch("/api/public/notifications/:id/read", async function (req, res, next) {
+  const viewerId = cleanText(req.body && req.body.viewerId, 50).toLowerCase();
+  if (!validUuid(viewerId)) return sendError(res, 400, "Некорректный профиль зрителя.");
+  try {
+    const result = await pool.query(
+      "UPDATE viewer_notifications SET read_at = COALESCE(read_at,NOW()) WHERE id = $1 AND viewer_id = $2 RETURNING id, read_at",
+      [req.params.id, viewerId]
+    );
+    if (!result.rowCount) return sendError(res, 404, "Уведомление не найдено.");
+    res.json({ item: result.rows[0] });
+  } catch (error) { next(error); }
 });
 
 app.post("/api/public/watch-sessions", engagementLimiter, async function (req, res, next) {
