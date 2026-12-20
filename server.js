@@ -1049,22 +1049,58 @@ app.get("/api/admin/moderation/reports", requireAdmin, async function (_req, res
 
 app.patch("/api/admin/moderation/reports/:id", requireAdmin, requireRoles(["owner","admin","moderator"]), requireCsrf, async function (req, res, next) {
   const status = cleanText(req.body && req.body.status, 20);
+  const action = cleanText(req.body && req.body.action, 30) || "none";
   if (!["reviewing","resolved","dismissed"].includes(status)) return sendError(res, 400, "Недопустимый статус жалобы.");
+  if (!["none","hide_comment"].includes(action)) return sendError(res, 400, "Недопустимое действие.");
+  if (action === "hide_comment" && status !== "resolved") return sendError(res, 400, "Для скрытия комментария закройте жалобу как решённую.");
+  const client = await pool.connect();
   try {
-    const result = await pool.query(
-      "UPDATE comment_reports SET status = $1, handled_by = $2, handled_at = CASE WHEN $1 IN ('resolved','dismissed') THEN NOW() ELSE handled_at END " +
-      "WHERE id = $3 RETURNING id, status",
+    await client.query("BEGIN");
+    const report = await client.query(
+      "SELECT r.id, r.status, c.id AS comment_id, c.project_id, c.moderation_status, c.created_at " +
+      "FROM comment_reports r JOIN comments c ON c.id = r.comment_id WHERE r.id = $1 FOR UPDATE OF r,c",
+      [req.params.id]
+    );
+    if (!report.rowCount) { await client.query("ROLLBACK"); return sendError(res, 404, "Жалоба не найдена."); }
+    const before = report.rows[0];
+    await client.query(
+      "UPDATE comment_reports SET status = $1, handled_by = $2, handled_at = CASE WHEN $1 IN ('resolved','dismissed') THEN NOW() ELSE handled_at END WHERE id = $3",
       [status, req.session.adminId, req.params.id]
     );
-    if (!result.rowCount) return sendError(res, 404, "Жалоба не найдена.");
+    if (action === "hide_comment" && before.moderation_status !== "hidden") {
+      await client.query(
+        "UPDATE comments SET moderation_status = 'hidden', moderated_by = $1, moderation_note = 'Скрыто по жалобе зрителя', moderated_at = NOW(), updated_at = NOW() WHERE id = $2",
+        [req.session.adminId, before.comment_id]
+      );
+      if (before.moderation_status === "published") {
+        await client.query(
+          "INSERT INTO project_daily_stats (project_id, stat_date, comments) VALUES ($1,$2,0) " +
+          "ON CONFLICT (project_id, stat_date) DO UPDATE SET comments = GREATEST(0, project_daily_stats.comments - 1)",
+          [before.project_id, before.created_at.toISOString().slice(0,10)]
+        );
+      }
+      await client.query(
+        "INSERT INTO moderation_actions (id, moderator_id, target_type, target_id, action, note) VALUES ($1,$2,'comment',$3,'hide','Скрыто по жалобе зрителя')",
+        [crypto.randomUUID(), req.session.adminId, before.comment_id]
+      );
+    }
     if (status === "resolved" || status === "dismissed") {
-      await pool.query(
+      await client.query(
         "INSERT INTO moderation_actions (id, moderator_id, target_type, target_id, action) VALUES ($1,$2,'report',$3,$4)",
         [crypto.randomUUID(), req.session.adminId, req.params.id, status === "resolved" ? "resolve_report" : "dismiss_report"]
       );
     }
-    res.json({ item: result.rows[0] });
-  } catch (error) { next(error); }
+    await client.query(
+      "INSERT INTO admin_audit_log (id, admin_id, action, target_type, target_id, before_data, after_data, ip_address, user_agent) " +
+      "VALUES ($1,$2,'moderate_report','report',$3,$4::jsonb,$5::jsonb,$6,$7)",
+      [crypto.randomUUID(), req.session.adminId, req.params.id, JSON.stringify({ status: before.status, commentStatus: before.moderation_status }), JSON.stringify({ status, action }), req.ip, cleanText(req.get("user-agent"), 500)]
+    );
+    await client.query("COMMIT");
+    res.json({ item: { id: req.params.id, status, action } });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    next(error);
+  } finally { client.release(); }
 });
 
 function sendStatic(res, file) {
