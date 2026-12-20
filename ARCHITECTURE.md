@@ -80,22 +80,33 @@ A second, independent Russian object-storage destination is reserved for encrypt
 
 A zero-downtime guarantee cannot be honestly promised by any hosting provider. The target is high availability with no single application instance, database replica/failover, independent backups and monitoring. Timeweb publishes a 99.98% SLA for specified cloud services/configurations; the exact SLA and exclusions must be checked for the resources selected at purchase.
 
-## ANIMIX functionality to complete before public launch
+## Implementation status (code, not yet deployed)
 
-The current repository is an early prototype, not a finished production service. The current backend already uses Node.js, Express and PostgreSQL and includes initial catalogue, project, season, episode, news and admin-login routes. The schema and admin interface need to be expanded before launch.
+The repository now contains more than the original static preview. The following capabilities have been implemented in code, but they have **not** been run against a provisioned PostgreSQL database or a deployed production service yet:
 
-- Complete visual content management: edit project metadata, posters, banners, thumbnails, subtitles, seasons and episodes.
-- Direct Kinescope API upload/processing workflow from the admin panel.
-- Optional viewer identity without mandatory registration; device-local favorites and history.
-- Comments and threaded replies, reports, moderation queue and moderation history.
-- Reactions/likes and project popularity metrics.
-- View counting after 30 seconds; playback progress and analytics.
-- Age ratings, multi-genre catalog, status and format filters.
-- Multiple audio/subtitle language tracks.
-- News management, notifications and configurable viewer preferences.
-- Admin roles, two-step login, audit history and recovery procedures.
-- Automated tests for public API, admin permissions, publishing and playback.
-- Performance tests for catalogue pages, API and concurrent viewers.
+- Versioned SQL migrations with a PostgreSQL advisory lock, so concurrent app instances do not apply the same migration simultaneously.
+- Anonymous device-scoped viewer records; no mandatory viewer registration.
+- Project likes and follow/unfollow subscriptions.
+- Comment threads and replies, guest submissions, comment reports and a moderation queue in the admin panel.
+- In-app notifications for premieres, followed-project episode releases, ANIMIX news and replies, with viewer-controlled category preferences.
+- Official Kinescope IFrame Player API integration, server-side playback heartbeats, progress storage and a qualified view after 30 seconds of observed playback.
+- Cancellable 10-second next-episode countdown.
+- Admin analytics API and dashboard for views, watch time, active viewers, top projects and moderation load.
+- Kinescope resumable TUS upload initialization from the admin panel. The browser sends the video file directly to Kinescope; the API token stays on the server. An authenticated webhook updates processing state.
+
+The code is syntactically checked, but database migrations, SQL queries, browser player behavior, TUS upload, webhooks and concurrent traffic still need integration/runtime tests after the infrastructure exists. GitHub Pages remains a static preview and cannot run these backend features.
+
+## Remaining production work
+
+- Complete the visual content editor: edit project metadata and media without prompt dialogs; upload posters, banners and thumbnails to Timeweb S3; manage seasons and episodes in forms.
+- Finish audio/subtitle management and connect available language tracks to the player. The base database tables are present; complete admin and viewer APIs/UI are still needed.
+- Add admin account/role management, two-step administrator authentication and recovery workflows.
+- Add abuse prevention beyond request rate limits: moderation tools, retention rules, comment/report quotas and audit review.
+- Decide whether notification delivery is in-app only at launch or also browser push; push delivery is not implemented yet.
+- Finish account registration/linking and cross-device sync only if/when required; current viewer identity is anonymous and device-scoped.
+- Add automated integration tests for database migrations, public APIs, admin permissions, uploads, webhooks, publishing and playback.
+- Run performance and security tests for the catalogue, player, media uploads, admin and concurrent viewers.
+- Set up backups, external restore tests, monitoring, alerts, staging and production release/rollback workflows on the chosen Russian infrastructure.
 
 ## Deployment and billing policy
 
