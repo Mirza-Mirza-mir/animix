@@ -98,12 +98,14 @@ The repository now contains more than the original static preview. The following
 - Kinescope resumable TUS upload initialization from the admin panel. The browser sends the video file directly to Kinescope; the API token stays on the server. An authenticated webhook updates processing state.
 - Timeweb S3 image uploads for project posters, banners, episode thumbnails and news images, with server-side file-signature validation and media metadata records.
 - Visual admin forms for editing projects, seasons and episodes; creating seasons and episodes; and atomically creating the film section plus its main episode. Video URLs and subtitle language are entered through form fields rather than browser prompt dialogs.
+- News administration with list, edit, publish/unpublish and image replacement; newly published news creates in-app notifications according to each viewer's preferences.
 
 The code is syntactically checked, but database migrations, SQL queries, image uploads to a real bucket, browser player behavior, TUS upload, webhooks and concurrent traffic still need integration/runtime tests after the infrastructure exists. GitHub Pages remains a static preview and cannot run these backend features.
 
 ## Remaining production work
 
-- Add image resizing/thumbnail generation and CDN cache invalidation. The protected S3 upload route validates image signatures and size, writes metadata transactionally, removes failed uploads, and deletes replaced images only after confirming they are no longer referenced. Bucket credentials, public-read policy and custom media URL still need configuration.
+- Add image resizing/thumbnail generation and CDN cache invalidation. The protected S3 upload route validates image signatures and size, writes metadata transactionally, removes failed uploads, and deletes replaced images only after confirming they are no longer referenced. The same cleanup runs when an admin changes image URLs manually. Bucket credentials, public-read policy and custom media URL still need configuration.
+- Add a dedicated news search/archive screen for viewers; admin news list and editing are already implemented.
 - Add a dedicated visual workflow for building multi-audio MKV packages or importing audio tracks; the current workflow uses a multi-track MKV prepared with MKVToolNix and Kinescope's native player controls.
 - Add subtitle track management details such as setting a default language, reordering and automatic subtitle generation from ANIMIX; current implementation uploads and deletes SRT/VTT and relies on Kinescope for language selection.
 - Add admin account/role management, two-step administrator authentication and recovery workflows.
