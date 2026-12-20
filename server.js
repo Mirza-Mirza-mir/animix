@@ -513,7 +513,7 @@ app.post("/api/public/projects/:slug/comments", engagementLimiter, async functio
             "INSERT INTO viewer_notifications (id, viewer_id, category, title, body, target_url) " +
             "SELECT $1,v.id,'comment_replies','Новый ответ на комментарий',$3,$4 FROM viewer_profiles v " +
             "WHERE v.id = $2 AND COALESCE((v.notification_preferences->>'comment_replies')::boolean, TRUE)",
-            [crypto.randomUUID(), targetViewer, body.slice(0, 180), "/#details/" + req.params.slug]
+            [crypto.randomUUID(), targetViewer, body.slice(0, 180), "#details/" + req.params.slug]
           );
         }
       }
@@ -866,7 +866,7 @@ app.patch("/api/admin/projects/:id", requireAdmin, requireCsrf, async function (
     if (!wasPublished && !wasEverPublished && result.rows[0].is_published) {
       await pool.query(
         "INSERT INTO viewer_notifications (id, viewer_id, category, title, body, target_url) " +
-        "SELECT gen_random_uuid(), v.id, 'new_premieres', 'Новая премьера: ' || p.title, 'Проект уже доступен на ANIMIX.', '/#details/' || p.slug " +
+        "SELECT gen_random_uuid(), v.id, 'new_premieres', 'Новая премьера: ' || p.title, 'Проект уже доступен на ANIMIX.', '#details/' || p.slug " +
         "FROM viewer_profiles v CROSS JOIN projects p WHERE p.id = $1 AND v.status = 'active' " +
         "AND COALESCE((v.notification_preferences->>'new_premieres')::boolean, TRUE)",
         [req.params.id]
@@ -1060,7 +1060,7 @@ app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (
     if (!wasPublished && !wasEverPublished && result.rows[0].is_published) {
       await pool.query(
         "INSERT INTO viewer_notifications (id, viewer_id, category, title, body, target_url) " +
-        "SELECT gen_random_uuid(), v.id, 'followed_projects', 'Новая серия: ' || p.title, $2, '/#watch/' || p.slug || '/' || $1 " +
+        "SELECT gen_random_uuid(), v.id, 'followed_projects', 'Новая серия: ' || p.title, $2, '#watch/' || p.slug || '/' || $1 " +
         "FROM viewer_project_subscriptions sub JOIN viewer_profiles v ON v.id = sub.viewer_id " +
         "JOIN projects p ON p.id = sub.project_id WHERE sub.project_id = $3 AND v.status = 'active' " +
         "AND COALESCE((v.notification_preferences->>'followed_projects')::boolean, TRUE)",
