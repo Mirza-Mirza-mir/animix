@@ -38,8 +38,8 @@ app.use(helmet({
       frameAncestors: ["'self'"],
       imgSrc: ["'self'", "data:", "https:"],
       styleSrc: ["'self'", "'unsafe-inline'"],
-      scriptSrc: ["'self'", "'unsafe-inline'"],
-      connectSrc: ["'self'"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://player.kinescope.io"],
+      connectSrc: ["'self'", "https://player.kinescope.io"],
       frameSrc: ["'self'", "https://kinescope.io", "https://*.kinescope.io"]
     }
   },
