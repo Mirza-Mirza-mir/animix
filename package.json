@@ -5,7 +5,8 @@
   "description": "ANIMIX progressive web app and content management API",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "validate": "node scripts/validate.js"
   },
   "engines": {
     "node": ">=22"
