@@ -934,6 +934,44 @@ app.post("/api/admin/news", requireAdmin, requireCsrf, async function (req, res,
   } catch (error) { next(error); }
 });
 
+app.get("/api/admin/analytics/overview", requireAdmin, requireRoles(["owner","admin","analyst"]), async function (req, res, next) {
+  const days = Math.min(90, Math.max(1, Number(req.query.days) || 7));
+  try {
+    const [daily, topProjects, totals] = await Promise.all([
+      pool.query(
+        "WITH calendar AS (SELECT generate_series(CURRENT_DATE - ($1::int - 1), CURRENT_DATE, INTERVAL '1 day')::date AS stat_date) " +
+        "SELECT c.stat_date, COALESCE(SUM(s.qualified_views),0)::bigint AS views, " +
+        "COALESCE(SUM(s.unique_viewers),0)::bigint AS unique_viewers, COALESCE(SUM(s.watch_seconds),0)::bigint AS watch_seconds " +
+        "FROM calendar c LEFT JOIN project_daily_stats s ON s.stat_date = c.stat_date " +
+        "GROUP BY c.stat_date ORDER BY c.stat_date",
+        [days]
+      ),
+      pool.query(
+        "SELECT p.id, p.slug, p.title, COALESCE(SUM(s.qualified_views),0)::bigint AS views, " +
+        "COALESCE(SUM(s.unique_viewers),0)::bigint AS unique_viewers, COALESCE(SUM(s.watch_seconds),0)::bigint AS watch_seconds " +
+        "FROM projects p LEFT JOIN project_daily_stats s ON s.project_id = p.id AND s.stat_date >= CURRENT_DATE - ($1::int - 1) " +
+        "WHERE p.is_archived = FALSE GROUP BY p.id ORDER BY views DESC, p.title ASC LIMIT 10",
+        [days]
+      ),
+      pool.query(
+        "SELECT " +
+        "(SELECT COALESCE(SUM(qualified_views),0)::bigint FROM project_daily_stats WHERE stat_date >= CURRENT_DATE - ($1::int - 1)) AS views, " +
+        "(SELECT COALESCE(SUM(watch_seconds),0)::bigint FROM project_daily_stats WHERE stat_date >= CURRENT_DATE - ($1::int - 1)) AS watch_seconds, " +
+        "(SELECT COUNT(*)::int FROM comments WHERE moderation_status = 'pending') AS pending_comments, " +
+        "(SELECT COUNT(*)::int FROM comment_reports WHERE status IN ('open','reviewing')) AS open_reports, " +
+        "(SELECT COUNT(*)::int FROM viewer_profiles WHERE status = 'active' AND last_seen_at >= NOW() - INTERVAL '30 days') AS active_viewers",
+        [days]
+      )
+    ]);
+    res.json({
+      periodDays: days,
+      daily: daily.rows,
+      topProjects: topProjects.rows,
+      totals: totals.rows[0]
+    });
+  } catch (error) { next(error); }
+});
+
 app.get("/api/admin/moderation/comments", requireAdmin, async function (req, res, next) {
   try {
     const status = ["pending","published","rejected","hidden"].includes(req.query.status) ? req.query.status : "pending";
