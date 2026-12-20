@@ -813,6 +813,97 @@ app.post("/api/admin/news", requireAdmin, requireCsrf, async function (req, res,
   } catch (error) { next(error); }
 });
 
+app.get("/api/admin/moderation/comments", requireAdmin, async function (req, res, next) {
+  try {
+    const status = ["pending","published","rejected","hidden"].includes(req.query.status) ? req.query.status : "pending";
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 50));
+    const result = await pool.query(
+      "SELECT c.id, c.project_id, c.episode_id, c.parent_id, c.body, c.moderation_status, c.created_at, " +
+      "p.title AS project_title, p.slug AS project_slug, COALESCE(v.display_name,'Гость') AS author " +
+      "FROM comments c JOIN projects p ON p.id = c.project_id LEFT JOIN viewer_profiles v ON v.id = c.viewer_id " +
+      "WHERE c.moderation_status = $1 ORDER BY c.created_at ASC LIMIT $2",
+      [status, limit]
+    );
+    res.json({ items: result.rows });
+  } catch (error) { next(error); }
+});
+
+app.patch("/api/admin/moderation/comments/:id", requireAdmin, requireCsrf, async function (req, res, next) {
+  const status = cleanText(req.body && req.body.status, 20);
+  const note = cleanText(req.body && req.body.note, 1000);
+  if (!["published","rejected","hidden"].includes(status)) return sendError(res, 400, "Недопустимый статус комментария.");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const previous = await client.query(
+      "SELECT id, project_id, moderation_status, created_at FROM comments WHERE id = $1 FOR UPDATE",
+      [req.params.id]
+    );
+    if (!previous.rowCount) { await client.query("ROLLBACK"); return sendError(res, 404, "Комментарий не найден."); }
+    const before = previous.rows[0];
+    const updated = await client.query(
+      "UPDATE comments SET moderation_status = $1, moderated_by = $2, moderation_note = $3, moderated_at = NOW(), updated_at = NOW() " +
+      "WHERE id = $4 RETURNING id, project_id, moderation_status",
+      [status, req.session.adminId, note || null, req.params.id]
+    );
+    const wasPublic = before.moderation_status === "published";
+    const isPublic = status === "published";
+    if (wasPublic !== isPublic) {
+      const delta = isPublic ? 1 : -1;
+      await client.query(
+        "INSERT INTO project_daily_stats (project_id, stat_date, comments) VALUES ($1,$2,$3) " +
+        "ON CONFLICT (project_id, stat_date) DO UPDATE SET comments = GREATEST(0, project_daily_stats.comments + EXCLUDED.comments)",
+        [before.project_id, before.created_at.toISOString().slice(0,10), delta]
+      );
+    }
+    await client.query(
+      "INSERT INTO moderation_actions (id, moderator_id, target_type, target_id, action, note) VALUES ($1,$2,'comment',$3,$4,$5)",
+      [crypto.randomUUID(), req.session.adminId, req.params.id, status === "published" ? "approve" : status === "hidden" ? "hide" : "reject", note || null]
+    );
+    await client.query(
+      "INSERT INTO admin_audit_log (id, admin_id, action, target_type, target_id, before_data, after_data, ip_address, user_agent) " +
+      "VALUES ($1,$2,'moderate_comment','comment',$3,$4::jsonb,$5::jsonb,$6,$7)",
+      [crypto.randomUUID(), req.session.adminId, req.params.id, JSON.stringify({ status: before.moderation_status }), JSON.stringify({ status }), req.ip, cleanText(req.get("user-agent"), 500)]
+    );
+    await client.query("COMMIT");
+    res.json({ item: updated.rows[0] });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    next(error);
+  } finally { client.release(); }
+});
+
+app.get("/api/admin/moderation/reports", requireAdmin, async function (_req, res, next) {
+  try {
+    const result = await pool.query(
+      "SELECT r.id, r.reason, r.status, r.created_at, c.id AS comment_id, c.body, c.moderation_status, " +
+      "p.title AS project_title, COALESCE(v.display_name,'Гость') AS reporter " +
+      "FROM comment_reports r JOIN comments c ON c.id = r.comment_id " +
+      "JOIN projects p ON p.id = c.project_id LEFT JOIN viewer_profiles v ON v.id = r.viewer_id " +
+      "WHERE r.status IN ('open','reviewing') ORDER BY r.created_at ASC LIMIT 100"
+    );
+    res.json({ items: result.rows });
+  } catch (error) { next(error); }
+});
+
+app.patch("/api/admin/moderation/reports/:id", requireAdmin, requireCsrf, async function (req, res, next) {
+  const status = cleanText(req.body && req.body.status, 20);
+  if (!["reviewing","resolved","dismissed"].includes(status)) return sendError(res, 400, "Недопустимый статус жалобы.");
+  try {
+    const result = await pool.query(
+      "UPDATE comment_reports SET status = $1, handled_by = $2, handled_at = CASE WHEN $1 IN ('resolved','dismissed') THEN NOW() ELSE handled_at END " +
+      "WHERE id = $3 RETURNING id, status",
+      [status, req.session.adminId, req.params.id]
+    );
+    if (!result.rowCount) return sendError(res, 404, "Жалоба не найдена.");
+    await pool.query(
+      "INSERT INTO moderation_actions (id, moderator_id, target_type, target_id, action) VALUES ($1,$2,'report',$3,$4)",
+      [crypto.randomUUID(), req.session.adminId, req.params.id, status === "resolved" ? "resolve_report" : status === "dismissed" ? "dismiss_report" : "hide"]
+    );
+    res.json({ item: result.rows[0] });
+  } catch (error) { next(error); }
+});
+
 function sendStatic(res, file) {
   const target = path.join(__dirname, file);
   if (!fs.existsSync(target)) return res.status(404).send("Not found");
