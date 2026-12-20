@@ -1248,7 +1248,7 @@ app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin",
 
   const targetType = cleanText(req.body && req.body.targetType, 32);
   const targetId = cleanText(req.body && req.body.targetId, 50).toLowerCase();
-  if (!validUuid(targetId) || !["project_cover","project_banner","episode_thumbnail"].includes(targetType)) {
+  if (!validUuid(targetId) || !["project_cover","project_banner","episode_thumbnail","news_image"].includes(targetType)) {
     return sendError(res, 400, "Некорректная цель загрузки.");
   }
 
@@ -1257,10 +1257,14 @@ app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin",
     const project = await pool.query("SELECT id, slug FROM projects WHERE id = $1", [targetId]);
     if (!project.rowCount) return sendError(res, 404, "Проект не найден.");
     scope = "projects/" + project.rows[0].slug + (targetType === "project_cover" ? "/cover" : "/banner");
-  } else {
+  } else if (targetType === "episode_thumbnail") {
     const episode = await pool.query("SELECT id FROM episodes WHERE id = $1", [targetId]);
     if (!episode.rowCount) return sendError(res, 404, "Серия не найдена.");
     scope = "episodes/" + targetId + "/thumbnail";
+  } else {
+    const newsItem = await pool.query("SELECT id FROM news WHERE id = $1", [targetId]);
+    if (!newsItem.rowCount) return sendError(res, 404, "Новость не найдена.");
+    scope = "news/" + targetId + "/image";
   }
 
   const objectKey = "animix/" + scope + "/" + crypto.randomUUID() + "." + detected.ext;
@@ -1292,11 +1296,13 @@ app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin",
       current = await client.query("SELECT cover_url AS current_url FROM projects WHERE id = $1 FOR UPDATE", [targetId]);
     } else if (targetType === "project_banner") {
       current = await client.query("SELECT banner_url AS current_url FROM projects WHERE id = $1 FOR UPDATE", [targetId]);
-    } else {
+    } else if (targetType === "episode_thumbnail") {
       current = await client.query("SELECT thumbnail_url AS current_url FROM episodes WHERE id = $1 FOR UPDATE", [targetId]);
+    } else {
+      current = await client.query("SELECT image_url AS current_url FROM news WHERE id = $1 FOR UPDATE", [targetId]);
     }
     if (!current.rowCount) {
-      const missing = new Error(targetType === "episode_thumbnail" ? "Серия не найдена." : "Проект не найден.");
+      const missing = new Error(targetType === "episode_thumbnail" ? "Серия не найдена." : targetType === "news_image" ? "Новость не найдена." : "Проект не найден.");
       missing.statusCode = 404;
       throw missing;
     }
@@ -1312,8 +1318,10 @@ app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin",
       await client.query("UPDATE projects SET cover_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
     } else if (targetType === "project_banner") {
       await client.query("UPDATE projects SET banner_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
-    } else {
+    } else if (targetType === "episode_thumbnail") {
       await client.query("UPDATE episodes SET thumbnail_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
+    } else {
+      await client.query("UPDATE news SET image_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
     }
 
     await client.query("COMMIT");
