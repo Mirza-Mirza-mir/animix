@@ -225,9 +225,11 @@ app.post("/api/admin/logout", requireAdmin, requireCsrf, function (req, res, nex
 
 app.get("/api/admin/projects", requireAdmin, async function (_req, res, next) {
   try {
-    const sql = "SELECT p.*, COUNT(e.id) FILTER (WHERE e.is_published)::int AS episode_count " +
-      "FROM projects p LEFT JOIN seasons s ON s.project_id = p.id LEFT JOIN episodes e ON e.season_id = s.id " +
-      "GROUP BY p.id ORDER BY p.created_at DESC";
+    const sql = "SELECT p.*, " +
+      "(SELECT COUNT(*)::int FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE s.project_id = p.id AND e.is_published = TRUE) AS episode_count, " +
+      "COALESCE((SELECT json_agg(json_build_object('id', s.id, 'season_number', s.season_number, 'title', s.title, 'episodes', " +
+      "(SELECT COALESCE(json_agg(json_build_object('id', e.id, 'episode_number', e.episode_number, 'title', e.title, 'video_embed_url', e.video_embed_url, 'is_published', e.is_published) ORDER BY e.episode_number), '[]'::json) FROM episodes e WHERE e.season_id = s.id)) ORDER BY s.season_number) FROM seasons s WHERE s.project_id = p.id), '[]'::json) AS seasons " +
+      "FROM projects p ORDER BY p.created_at DESC";
     const result = await pool.query(sql);
     res.json({ items: result.rows });
   } catch (error) { next(error); }
