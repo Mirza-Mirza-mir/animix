@@ -38,8 +38,8 @@ app.use(helmet({
       frameAncestors: ["'self'"],
       imgSrc: ["'self'", "data:", "https:"],
       styleSrc: ["'self'", "'unsafe-inline'"],
-      scriptSrc: ["'self'", "'unsafe-inline'", "https://player.kinescope.io"],
-      connectSrc: ["'self'", "https://player.kinescope.io"],
+      scriptSrc: ["'self'", "'unsafe-inline'", "https://player.kinescope.io", "https://cdn.jsdelivr.net"],
+      connectSrc: ["'self'", "https://player.kinescope.io", "https://*.kinescope.io"],
       frameSrc: ["'self'", "https://kinescope.io", "https://*.kinescope.io"]
     }
   },
@@ -940,7 +940,7 @@ app.post("/api/admin/episodes/:id/video-upload", requireAdmin, requireRoles(["ow
   const metadata = parseTusMetadata(req.get("Upload-Metadata"));
   const fileName = cleanText(metadata.filename, 240).replaceAll("\\", "_").replaceAll("/", "_").trim() || "video";
   const fileType = cleanText(metadata.filetype, 120).toLowerCase();
-  if (!/\\.(mp4|mov|m4v|mkv|webm|avi)$/i.test(fileName) && !fileType.startsWith("video/")) {
+  if (!/\.(mp4|mov|m4v|mkv|webm|avi)$/i.test(fileName) && !fileType.startsWith("video/")) {
     return sendError(res, 415, "Выбери видеофайл (MP4, MOV, MKV, WebM или AVI).");
   }
   try {
@@ -982,7 +982,7 @@ app.post("/api/admin/episodes/:id/video-upload", requireAdmin, requireRoles(["ow
     const endpoint = payload && payload.data && String(payload.data.endpoint || "");
     let endpointUrl;
     try { endpointUrl = new URL(endpoint); } catch { endpointUrl = null; }
-    if (!videoId || !endpointUrl || endpointUrl.protocol !== "https:" || /(^|\.)kinescope\.io$/i.test(endpointUrl.hostname)) {
+    if (!videoId || !endpointUrl || endpointUrl.protocol !== "https:" || !/(^|\.)kinescope\.io$/i.test(endpointUrl.hostname)) {
       console.error("Kinescope returned an invalid upload initialization payload.");
       return sendError(res, 502, "Kinescope вернул некорректную ссылку загрузки.");
     }
