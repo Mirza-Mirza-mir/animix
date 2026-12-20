@@ -106,7 +106,7 @@ The code is syntactically checked, but database migrations, SQL queries, image u
 ## Remaining production work
 
 - Add image resizing/thumbnail generation and CDN cache invalidation. The protected S3 upload route validates image signatures and size, writes metadata transactionally, removes failed uploads, and deletes replaced images only after confirming they are no longer referenced. The same cleanup runs when an admin changes image URLs manually. Bucket credentials, public-read policy and custom media URL still need configuration.
-- Add a dedicated news search/archive screen for viewers; admin news list and editing are already implemented.
+- Add news categories, pinned announcements and richer notification linking; the searchable paginated viewer news archive and admin news management are implemented.
 - Add a dedicated visual workflow for building multi-audio MKV packages or importing audio tracks; the current workflow uses a multi-track MKV prepared with MKVToolNix and Kinescope's native player controls.
 - Add subtitle track management details such as setting a default language, reordering and automatic subtitle generation from ANIMIX; current implementation uploads and deletes SRT/VTT and relies on Kinescope for language selection.
 - Add admin account/role management, two-step administrator authentication and recovery workflows.
