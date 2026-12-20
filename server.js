@@ -881,9 +881,11 @@ app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (
     const wasPublished = existing.rows[0].is_published;
     const wasEverPublished = !!existing.rows[0].published_at;
     if (req.body && req.body.isPublished === true) {
-      const candidate = Object.prototype.hasOwnProperty.call(req.body, "videoEmbedUrl") ? safeUrl(req.body.videoEmbedUrl, true) : existing.rows[0].video_embed_url;
+      const hasVideoUpdate = Object.prototype.hasOwnProperty.call(req.body, "videoEmbedUrl");
+      const candidate = hasVideoUpdate ? safeUrl(req.body.videoEmbedUrl, true) : existing.rows[0].video_embed_url;
+      const isManualReplacement = hasVideoUpdate && !!candidate && candidate !== existing.rows[0].video_embed_url;
       if (!candidate) return sendError(res, 400, "Сначала добавьте видео Kinescope.");
-      if (existing.rows[0].video_processing_status !== "ready" && !Object.prototype.hasOwnProperty.call(req.body, "videoEmbedUrl")) return sendError(res, 409, "Дождитесь окончания обработки видео.");
+      if (existing.rows[0].video_processing_status !== "ready" && !isManualReplacement) return sendError(res, 409, "Дождитесь окончания обработки видео.");
     }
     const allowed = {
       title: ["title", function (v) { return cleanText(v, 160); }],
@@ -900,7 +902,7 @@ app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (
         if ((key === "videoEmbedUrl" && req.body[key] && !value) || (key === "thumbnailUrl" && req.body[key] && !value)) return sendError(res, 400, "Проверьте HTTPS-ссылку.");
         values.push(value);
         assignments.push(allowed[key][0] + " = $" + values.length);
-        if (key === "videoEmbedUrl") {
+        if (key === "videoEmbedUrl" && value !== existing.rows[0].video_embed_url) {
           assignments.push("provider_video_id = NULL");
           assignments.push("video_processing_status = 'ready'");
           assignments.push("video_error_message = NULL");
