@@ -1268,7 +1268,7 @@ app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin",
   const mediaId = crypto.randomUUID();
   let objectUploaded = false;
   let previousUrl = null;
-  const client = await pool.connect();
+  let client = null;
 
   try {
     await s3Client.send(new PutObjectCommand({
@@ -1282,6 +1282,8 @@ app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin",
     }));
     objectUploaded = true;
 
+    // Acquire a database connection only after the network upload has completed.
+    client = await pool.connect();
     await client.query("BEGIN");
     let current;
     if (targetType === "project_cover") {
@@ -1316,7 +1318,9 @@ app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin",
     if (previousUrl && previousUrl !== publicUrl) await cleanupReplacedImage(previousUrl);
     res.status(201).json({ item: { id: mediaId, url: publicUrl, objectKey, mimeType: detected.mime, sizeBytes: file.size } });
   } catch (error) {
-    try { await client.query("ROLLBACK"); } catch { /* transaction may already be closed */ }
+    if (client) {
+      try { await client.query("ROLLBACK"); } catch { /* transaction may already be closed */ }
+    }
     if (objectUploaded) {
       try { await s3Client.send(new DeleteObjectCommand({ Bucket: S3_BUCKET, Key: objectKey })); }
       catch (cleanupError) {
@@ -1327,7 +1331,7 @@ app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin",
     console.error("Media upload failed:", error && error.name ? error.name : "UnknownError");
     next(error);
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
 
