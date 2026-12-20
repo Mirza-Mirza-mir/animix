@@ -48,6 +48,7 @@ Node.js / Express API intended for Timeweb Cloud App Platform. PostgreSQL stores
 - PATCH /api/admin/episodes/:id
 - POST /api/admin/news
 - POST /api/admin/episodes/:id/video-upload — secure TUS upload initialization; video bytes go directly to Kinescope
+- POST /api/admin/media/upload — validate and store project posters, banners and episode thumbnails in Timeweb S3
 - POST /api/admin/episodes/:id/subtitles — upload SRT/VTT subtitle track to Kinescope
 - DELETE /api/admin/subtitles/:id — remove the subtitle track from Kinescope and ANIMIX
 - POST /api/webhooks/kinescope — authenticated Kinescope processing-status webhook
@@ -57,7 +58,7 @@ Node.js / Express API intended for Timeweb Cloud App Platform. PostgreSQL stores
 - GET /api/admin/moderation/reports
 - PATCH /api/admin/moderation/reports/:id
 
-Admin write routes require a logged-in administrator and session-bound CSRF token. Sessions are stored in PostgreSQL. Login attempts and public engagement routes are rate-limited. Moderation changes are recorded in the audit trail. Admin roles are stored in the database; moderation requires owner, admin or moderator privileges. Kinescope videos use the official IFrame Player API so server-side watch sessions are only counted after verified playback heartbeats.
+Admin write routes require a logged-in administrator and session-bound CSRF token. Sessions are stored in PostgreSQL. Login attempts and public engagement routes are rate-limited. Moderation changes are recorded in the audit trail. Admin roles are stored in the database; moderation requires owner, admin or moderator privileges. Kinescope videos use the official IFrame Player API so server-side watch sessions are only counted after playback heartbeats. Project posters, banners and episode thumbnails are uploaded through a protected admin endpoint to Timeweb S3; image file signatures are validated and access keys never reach the browser. The S3 bucket must be configured for public read access for the configured `S3_PUBLIC_BASE_URL` (or exposed through a CDN/custom domain).
 
 ## Admin panel
 After deployment, open /admin.html. The admin panel provides project editing, visual forms for creating seasons, episodes and films, resumable direct video uploads to Kinescope, video-link attachment, publishing controls, news management, analytics and comment/report moderation. The Kinescope API token remains on the server. Subtitle files up to 5 MB can be uploaded from the admin panel and are attached to the corresponding Kinescope video. The player remembers subtitle-language choice per video. For multilingual audio, prepare one MKV file with multiple audio streams (for example with MKVToolNix) and upload that file as the episode video; Kinescope exposes the audio choices in its own player controls.
@@ -80,6 +81,10 @@ Set these in the hosting platform, not in Git:
 - KINESCOPE_API_TOKEN — server-only Kinescope API token (UUID format).
 - KINESCOPE_PARENT_ID — Kinescope project or folder UUID where uploaded videos are stored.
 - KINESCOPE_WEBHOOK_LOGIN / KINESCOPE_WEBHOOK_PASSWORD — credentials for HTTP Basic authentication on the Kinescope status webhook.
+- S3_ENDPOINT — Timeweb S3 endpoint (default `https://s3.twcstorage.ru`).
+- S3_REGION — Timeweb S3 region (default `ru-1`).
+- S3_BUCKET, S3_ACCESS_KEY, S3_SECRET_KEY — private bucket name and server-side credentials.
+- S3_PUBLIC_BASE_URL — public base URL of the media bucket or its CDN/custom domain; the bucket must allow public reads for image delivery.
 
 In the Kinescope dashboard, configure a webhook for `media.update.status` pointing to `https://YOUR-ANIMIX-DOMAIN/api/webhooks/kinescope`, using the same login and password as the server environment variables. Kinescope sends status events such as uploading, processing, done and error; the application maps them to its episode processing state. The API token and webhook password must never be added to GitHub or browser code.
 
