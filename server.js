@@ -11,6 +11,7 @@ const bcrypt = require("bcryptjs");
 const { Pool } = require("pg");
 const { rateLimit } = require("express-rate-limit");
 const multer = require("multer");
+const { S3Client, PutObjectCommand } = require("@aws-sdk/client-s3");
 
 const PORT = Number(process.env.PORT || 3000);
 const NODE_ENV = process.env.NODE_ENV || "development";
@@ -32,6 +33,23 @@ const subtitleUpload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 2, fieldSize: 1000 }
 });
+const imageUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 10 * 1024 * 1024, files: 1, fields: 2, fieldSize: 1000 }
+});
+const S3_BUCKET = String(process.env.S3_BUCKET || "").trim();
+const S3_PUBLIC_BASE_URL = String(process.env.S3_PUBLIC_BASE_URL || "").trim().replace(/\/+$/, "");
+const s3Client = process.env.S3_ACCESS_KEY && process.env.S3_SECRET_KEY
+  ? new S3Client({
+      region: process.env.S3_REGION || "ru-1",
+      endpoint: process.env.S3_ENDPOINT || "https://s3.twcstorage.ru",
+      forcePathStyle: true,
+      credentials: {
+        accessKeyId: process.env.S3_ACCESS_KEY,
+        secretAccessKey: process.env.S3_SECRET_KEY
+      }
+    })
+  : null;
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use(helmet({
@@ -1167,6 +1185,77 @@ app.post("/api/webhooks/kinescope", async function (req, res, next) {
   } catch (error) { next(error); }
 });
 
+function detectImageType(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 16) return null;
+  if (buffer.subarray(0,3).equals(Buffer.from([0xff,0xd8,0xff]))) return { ext: "jpg", mime: "image/jpeg" };
+  if (buffer.subarray(0,8).equals(Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]))) return { ext: "png", mime: "image/png" };
+  if (buffer.subarray(0,6).toString("ascii") === "GIF87a" || buffer.subarray(0,6).toString("ascii") === "GIF89a") return { ext: "gif", mime: "image/gif" };
+  if (buffer.subarray(0,4).toString("ascii") === "RIFF" && buffer.subarray(8,12).toString("ascii") === "WEBP") return { ext: "webp", mime: "image/webp" };
+  if (buffer.subarray(4,8).toString("ascii") === "ftyp" &&
+      ["avif","avis"].includes(buffer.subarray(8,12).toString("ascii"))) return { ext: "avif", mime: "image/avif" };
+  return null;
+}
+
+app.post("/api/admin/media/upload", requireAdmin, requireRoles(["owner","admin","editor"]), requireCsrf, imageUpload.single("file"), async function (req, res, next) {
+  if (!s3Client || !S3_BUCKET || !S3_PUBLIC_BASE_URL) {
+    return sendError(res, 503, "Хранилище изображений Timeweb S3 ещё не настроено на сервере.");
+  }
+  const file = req.file;
+  if (!file) return sendError(res, 400, "Выбери изображение.");
+  const detected = detectImageType(file.buffer);
+  if (!detected) return sendError(res, 415, "Поддерживаются только настоящие JPEG, PNG, GIF, WebP и AVIF изображения.");
+  const targetType = cleanText(req.body && req.body.targetType, 32);
+  const targetId = cleanText(req.body && req.body.targetId, 50).toLowerCase();
+  if (!validUuid(targetId) || !["project_cover","project_banner","episode_thumbnail"].includes(targetType)) {
+    return sendError(res, 400, "Некорректная цель загрузки.");
+  }
+  try {
+    let scope = "";
+    if (targetType === "project_cover" || targetType === "project_banner") {
+      const project = await pool.query("SELECT id, slug FROM projects WHERE id = $1", [targetId]);
+      if (!project.rowCount) return sendError(res, 404, "Проект не найден.");
+      scope = "projects/" + project.rows[0].slug + (targetType === "project_cover" ? "/cover" : "/banner");
+    } else {
+      const episode = await pool.query("SELECT id FROM episodes WHERE id = $1", [targetId]);
+      if (!episode.rowCount) return sendError(res, 404, "Серия не найдена.");
+      scope = "episodes/" + targetId + "/thumbnail";
+    }
+
+    const objectKey = "animix/" + scope + "/" + crypto.randomUUID() + "." + detected.ext;
+    const checksum = crypto.createHash("sha256").update(file.buffer).digest("hex");
+    await s3Client.send(new PutObjectCommand({
+      Bucket: S3_BUCKET,
+      Key: objectKey,
+      Body: file.buffer,
+      ContentLength: file.size,
+      ContentType: detected.mime,
+      CacheControl: "public, max-age=31536000, immutable",
+      Metadata: { "sha256": checksum }
+    }));
+
+    const encodedKey = objectKey.split("/").map(encodeURIComponent).join("/");
+    const publicUrl = S3_PUBLIC_BASE_URL + "/" + encodedKey;
+    const mediaId = crypto.randomUUID();
+    await pool.query(
+      "INSERT INTO media_assets (id, storage_provider, bucket_name, object_key, public_url, original_filename, mime_type, size_bytes, checksum_sha256, uploaded_by) " +
+      "VALUES ($1,'timeweb_s3',$2,$3,$4,$5,$6,$7,$8,$9)",
+      [mediaId, S3_BUCKET, objectKey, publicUrl, cleanText(file.originalname, 240), detected.mime, file.size, checksum, req.session.adminId]
+    );
+
+    if (targetType === "project_cover") {
+      await pool.query("UPDATE projects SET cover_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
+    } else if (targetType === "project_banner") {
+      await pool.query("UPDATE projects SET banner_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
+    } else {
+      await pool.query("UPDATE episodes SET thumbnail_url = $1, updated_at = NOW() WHERE id = $2", [publicUrl, targetId]);
+    }
+    res.status(201).json({ item: { id: mediaId, url: publicUrl, objectKey, mimeType: detected.mime, sizeBytes: file.size } });
+  } catch (error) {
+    console.error("Media upload failed:", error && error.name ? error.name : "UnknownError");
+    next(error);
+  }
+});
+
 app.post("/api/admin/episodes/:id/subtitles", requireAdmin, requireRoles(["owner","admin","editor"]), requireCsrf, subtitleUpload.single("file"), async function (req, res, next) {
   const language = cleanText(req.body && req.body.language, 12).toLowerCase();
   const description = cleanText(req.body && req.body.description, 160);
@@ -1475,7 +1564,7 @@ app.get("/icon.svg", function (_req, res) { res.type("image/svg+xml"); sendStati
 app.use(function (error, _req, res, _next) {
   if (res.headersSent) return;
   if (error && error.code === "LIMIT_FILE_SIZE") {
-    return res.status(413).json({ error: "Файл субтитров не должен превышать 5 МБ." });
+    return res.status(413).json({ error: "Файл превышает допустимый размер: изображения до 10 МБ, субтитры до 5 МБ." });
   }
   if (error && error.name === "MulterError") {
     return res.status(400).json({ error: "Не удалось принять файл субтитров. Проверь формат и размер." });
