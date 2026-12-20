@@ -1,0 +1,79 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-20T00:00:00.000Z",
+  "projects": [
+    {
+      "id": "zakh",
+      "title": "Самый богатый человек Захорума",
+      "type": "horizontal_series",
+      "status": "in_development",
+      "ageRating": "12+",
+      "genres": [
+        "Приключения",
+        "Комедия"
+      ],
+      "description": "История о молодом человеке, который ищет своё место в мире Захорума.",
+      "coverUrl": null,
+      "bannerUrl": null,
+      "isFeatured": false,
+      "seasons": [
+        {
+          "seasonNumber": 1,
+          "title": "Сезон 1",
+          "episodes": [
+            {
+              "id": "z1",
+              "episodeNumber": 1,
+              "title": "Серия 1",
+              "duration": "—"
+            },
+            {
+              "id": "z2",
+              "episodeNumber": 2,
+              "title": "Серия 2",
+              "duration": "—"
+            },
+            {
+              "id": "z3",
+              "episodeNumber": 3,
+              "title": "Серия 3",
+              "duration": "—"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "machines",
+      "title": "Эпоха последних машин",
+      "type": "horizontal_series",
+      "status": "coming_soon",
+      "ageRating": "12+",
+      "genres": [
+        "Фантастика",
+        "Приключения"
+      ],
+      "description": "История мира машин, древних архивов и последнего сброса.",
+      "coverUrl": null,
+      "bannerUrl": null,
+      "isFeatured": false,
+      "seasons": []
+    },
+    {
+      "id": "vavilon",
+      "title": "Вавилон",
+      "type": "vertical_series",
+      "status": "in_development",
+      "ageRating": "12+",
+      "genres": [
+        "Комедия",
+        "Приключения"
+      ],
+      "description": "История простого парня, который пытается выбраться из трудной жизненной ситуации.",
+      "coverUrl": null,
+      "bannerUrl": null,
+      "isFeatured": false,
+      "seasons": []
+    }
+  ]
+}
