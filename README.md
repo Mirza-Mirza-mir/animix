@@ -17,8 +17,21 @@ Node.js / Express API intended for Timeweb Cloud App Platform. PostgreSQL stores
 
 ### Public API
 - GET /api/health
-- GET /api/public/catalog
-- GET /api/public/projects/:slug
+- GET /api/public/catalog — projects, published episode counts and like counts
+- GET /api/public/projects/:slug — project details, seasons and episodes
+- GET /api/public/projects/:slug/stats — likes, comments and viewer subscription state
+- GET /api/public/projects/:slug/comments — published comments and replies
+- POST /api/public/projects/:slug/comments — guest comment or reply
+- PUT /api/public/projects/:slug/reaction — like/dislike/remove reaction
+- PUT /api/public/projects/:slug/follow — subscribe/unsubscribe from a project
+- POST /api/public/viewers — create/update anonymous device-scoped viewer profile
+- GET /api/public/viewers/:id/notifications — notification inbox
+- PATCH /api/public/viewers/:id/preferences — notification preferences
+- PATCH /api/public/notifications/:id/read — mark notification as read
+- POST /api/public/comments/:id/reports — report a comment
+- POST /api/public/watch-sessions — start a playback session
+- POST /api/public/watch-sessions/:id/heartbeat — save playback progress and qualify a view after 30 seconds
+- POST /api/public/watch-sessions/:id/finish — finish a playback session
 - GET /api/public/news
 
 ### Admin API
@@ -33,16 +46,20 @@ Node.js / Express API intended for Timeweb Cloud App Platform. PostgreSQL stores
 - POST /api/admin/seasons/:id/episodes
 - PATCH /api/admin/episodes/:id
 - POST /api/admin/news
+- GET /api/admin/moderation/comments
+- PATCH /api/admin/moderation/comments/:id
+- GET /api/admin/moderation/reports
+- PATCH /api/admin/moderation/reports/:id
 
-Admin write routes require a logged-in administrator and session-bound CSRF token. Sessions are stored in PostgreSQL. Login attempts are rate-limited. Video URL input currently accepts HTTPS Kinescope embed URLs only.
+Admin write routes require a logged-in administrator and session-bound CSRF token. Sessions are stored in PostgreSQL. Login attempts and public engagement routes are rate-limited. Moderation changes are recorded in the audit trail. Admin roles are stored in the database; moderation requires owner, admin or moderator privileges. Kinescope videos use the official IFrame Player API so server-side watch sessions are only counted after verified playback heartbeats.
 
 ## Admin panel
-After deployment, open /admin.html. It allows the administrator to create project drafts, add seasons and episodes, attach Kinescope embed links, publish/unpublish projects and episodes, archive projects and add news.
+After deployment, open /admin.html. It allows the administrator to create project drafts, add seasons and episodes, attach Kinescope video links, publish/unpublish projects and episodes, archive projects, add news and moderate guest comments and viewer reports.
 
 ## Database
-The current prototype schema is in schema.sql. The first admin account is created only if no admin exists, using ADMIN_EMAIL and ADMIN_PASSWORD environment variables. Use a unique password of at least 14 characters and never commit real secrets.
+Database structure is managed by ordered SQL files in migrations/. The server creates schema_migrations and applies each version exactly once inside a transaction protected by a PostgreSQL advisory lock. Migration 001 creates the original catalogue foundation; migration 002 adds anonymous viewers, follows, notifications, comments/replies, moderation, reactions, watch sessions, 30-second qualified views, playback progress, daily analytics, media metadata, audio tracks and subtitle tracks. schema.sql is retained as the original baseline reference and is not the migration runner.
 
-Before production, schema changes will be managed through versioned migrations. The current schema is an initial catalogue/admin foundation, not the final product schema.
+The first owner account is created only if no administrator exists, using ADMIN_EMAIL and ADMIN_PASSWORD environment variables. Use a unique password of at least 14 characters and never commit real secrets.
 
 ## Environment variables
 Set these in the hosting platform, not in Git:
