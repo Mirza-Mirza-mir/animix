@@ -191,18 +191,29 @@ async function runMigrations() {
 
 async function ensureSchema() {
   await runMigrations();
-  const count = await pool.query("SELECT COUNT(*)::int AS count FROM admin_users");
-  if (count.rows[0].count === 0) {
-    if (!ADMIN_EMAIL || ADMIN_PASSWORD.length < 14) {
-      console.warn("Первый администратор не создан: задайте ADMIN_EMAIL и ADMIN_PASSWORD (не менее 14 символов) в переменных окружения.");
-      return;
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SELECT pg_advisory_xact_lock($1, $2)", [193681, 2]);
+    const count = await client.query("SELECT COUNT(*)::int AS count FROM admin_users");
+    if (count.rows[0].count === 0) {
+      if (!ADMIN_EMAIL || ADMIN_PASSWORD.length < 14) {
+        console.warn("Первый администратор не создан: задайте ADMIN_EMAIL и ADMIN_PASSWORD (не менее 14 символов) в переменных окружения.");
+      } else {
+        const hash = await bcrypt.hash(ADMIN_PASSWORD, 12);
+        await client.query(
+          "INSERT INTO admin_users (id, email, password_hash) VALUES ($1, $2, $3) ON CONFLICT (email) DO NOTHING",
+          [crypto.randomUUID(), ADMIN_EMAIL, hash]
+        );
+        console.log("Первый администратор создан или уже существует.");
+      }
     }
-    const hash = await bcrypt.hash(ADMIN_PASSWORD, 12);
-    await pool.query(
-      "INSERT INTO admin_users (id, email, password_hash) VALUES ($1, $2, $3)",
-      [crypto.randomUUID(), ADMIN_EMAIL, hash]
-    );
-    console.log("Первый администратор создан.");
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
   }
 }
 
