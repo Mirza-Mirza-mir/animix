@@ -1131,7 +1131,8 @@ app.patch("/api/admin/moderation/comments/:id", requireAdmin, requireRoles(["own
   try {
     await client.query("BEGIN");
     const previous = await client.query(
-      "SELECT id, project_id, moderation_status, created_at FROM comments WHERE id = $1 FOR UPDATE",
+      "SELECT c.id, c.project_id, c.moderation_status, c.created_at, c.parent_id, c.viewer_id, c.body, p.slug " +
+      "FROM comments c JOIN projects p ON p.id = c.project_id WHERE c.id = $1 FOR UPDATE OF c",
       [req.params.id]
     );
     if (!previous.rowCount) { await client.query("ROLLBACK"); return sendError(res, 404, "Комментарий не найден."); }
@@ -1150,6 +1151,22 @@ app.patch("/api/admin/moderation/comments/:id", requireAdmin, requireRoles(["own
         "ON CONFLICT (project_id, stat_date) DO UPDATE SET comments = GREATEST(0, project_daily_stats.comments + $3)",
         [before.project_id, before.created_at.toISOString().slice(0,10), delta]
       );
+    }
+    if (!wasPublic && isPublic && before.parent_id && before.viewer_id) {
+      const parentOwner = await client.query(
+        "SELECT parent.viewer_id FROM comments child JOIN comments parent ON parent.id = child.parent_id " +
+        "WHERE child.id = $1 AND parent.viewer_id IS NOT NULL",
+        [req.params.id]
+      );
+      const targetViewer = parentOwner.rows[0] && parentOwner.rows[0].viewer_id;
+      if (targetViewer && targetViewer !== before.viewer_id) {
+        await client.query(
+          "INSERT INTO viewer_notifications (id, viewer_id, category, title, body, target_url) " +
+          "SELECT $1,v.id,'comment_replies','Новый ответ на комментарий',$3,$4 FROM viewer_profiles v " +
+          "WHERE v.id = $2 AND COALESCE((v.notification_preferences->>'comment_replies')::boolean, TRUE)",
+          [crypto.randomUUID(), targetViewer, before.body.slice(0, 180), "/#details/" + before.slug]
+        );
+      }
     }
     await client.query(
       "INSERT INTO moderation_actions (id, moderator_id, target_type, target_id, action, note) VALUES ($1,$2,'comment',$3,$4,$5)",
