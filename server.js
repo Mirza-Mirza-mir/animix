@@ -100,6 +100,17 @@ function validProjectType(type) {
 function validUuid(value) {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
+function parseTusMetadata(header) {
+  const result = {};
+  for (const entry of String(header || "").split(",")) {
+    const parts = entry.trim().split(/\\s+/, 2);
+    if (parts.length !== 2) continue;
+    try {
+      result[parts[0]] = Buffer.from(parts[1], "base64").toString("utf8");
+    } catch { /* ignore malformed metadata */ }
+  }
+  return result;
+}
 function requireAdmin(req, res, next) {
   if (!req.session || !req.session.adminId) return sendError(res, 401, "Требуется вход администратора.");
   next();
@@ -863,7 +874,7 @@ app.post("/api/admin/seasons/:id/episodes", requireAdmin, requireCsrf, async fun
 app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (req, res, next) {
   try {
     const existing = await pool.query(
-      "SELECT e.video_embed_url, e.is_published, e.published_at, s.project_id FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE e.id = $1",
+      "SELECT e.video_embed_url, e.is_published, e.published_at, e.video_processing_status, s.project_id FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE e.id = $1",
       [req.params.id]
     );
     if (!existing.rowCount) return sendError(res, 404, "Серия не найдена.");
@@ -871,7 +882,8 @@ app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (
     const wasEverPublished = !!existing.rows[0].published_at;
     if (req.body && req.body.isPublished === true) {
       const candidate = Object.prototype.hasOwnProperty.call(req.body, "videoEmbedUrl") ? safeUrl(req.body.videoEmbedUrl, true) : existing.rows[0].video_embed_url;
-      if (!candidate) return sendError(res, 400, "Сначала добавьте ссылку на видео Kinescope.");
+      if (!candidate) return sendError(res, 400, "Сначала добавьте видео Kinescope.");
+      if (existing.rows[0].video_processing_status !== "ready" && !Object.prototype.hasOwnProperty.call(req.body, "videoEmbedUrl")) return sendError(res, 409, "Дождитесь окончания обработки видео.");
     }
     const allowed = {
       title: ["title", function (v) { return cleanText(v, 160); }],
@@ -888,6 +900,11 @@ app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (
         if ((key === "videoEmbedUrl" && req.body[key] && !value) || (key === "thumbnailUrl" && req.body[key] && !value)) return sendError(res, 400, "Проверьте HTTPS-ссылку.");
         values.push(value);
         assignments.push(allowed[key][0] + " = $" + values.length);
+        if (key === "videoEmbedUrl") {
+          assignments.push("provider_video_id = NULL");
+          assignments.push("video_processing_status = 'ready'");
+          assignments.push("video_error_message = NULL");
+        }
         if (key === "isPublished" && value === true) assignments.push("published_at = COALESCE(published_at, NOW())");
       }
     }
@@ -913,6 +930,121 @@ app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (
     res.json({ item: result.rows[0] });
   } catch (error) { next(error); }
 });
+app.post("/api/admin/episodes/:id/video-upload", requireAdmin, requireRoles(["owner","admin","editor"]), requireCsrf, async function (req, res, next) {
+  const apiToken = String(process.env.KINESCOPE_API_TOKEN || "").trim();
+  const parentId = String(process.env.KINESCOPE_PARENT_ID || "").trim();
+  if (!apiToken || !parentId) return sendError(res, 503, "Загрузка через Kinescope не настроена на сервере.");
+  if (!validUuid(apiToken) || !validUuid(parentId)) return sendError(res, 503, "Проверьте серверные настройки Kinescope.");
+  const length = Number(req.get("Upload-Length"));
+  if (!Number.isSafeInteger(length) || length <= 0) return sendError(res, 400, "Не удалось определить размер файла.");
+  const metadata = parseTusMetadata(req.get("Upload-Metadata"));
+  const fileName = cleanText(metadata.filename, 240).replace(/[\\\\/]/g, "_").replace(/[\\u0000-\\u001f]/g, "").trim() || "video";
+  const fileType = cleanText(metadata.filetype, 120).toLowerCase();
+  if (!/\\.(mp4|mov|m4v|mkv|webm|avi)$/i.test(fileName) && !fileType.startsWith("video/")) {
+    return sendError(res, 415, "Выбери видеофайл (MP4, MOV, MKV, WebM или AVI).");
+  }
+  try {
+    const episode = await pool.query(
+      "SELECT e.id, e.title, e.description, e.is_published, e.video_processing_status, e.provider_video_id " +
+      "FROM episodes e WHERE e.id = $1",
+      [req.params.id]
+    );
+    if (!episode.rowCount) return sendError(res, 404, "Серия не найдена.");
+    const current = episode.rows[0];
+    if (current.is_published) return sendError(res, 409, "Сначала сними серию с публикации, затем загружай замену.");
+    if (["uploading","processing","waiting"].includes(current.video_processing_status)) {
+      return sendError(res, 409, "Для этой серии уже идёт загрузка или обработка видео.");
+    }
+    const init = await fetch("https://uploader.kinescope.io/v2/init", {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + apiToken,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        type: "video",
+        parent_id: parentId,
+        title: current.title,
+        description: current.description || "",
+        filename: fileName,
+        filesize: length,
+        client_ip: req.ip
+      }),
+      signal: AbortSignal.timeout(20000)
+    });
+    let payload = {};
+    try { payload = await init.json(); } catch { /* provider returned a non-JSON response */ }
+    if (!init.ok) {
+      console.error("Kinescope upload initialization failed with HTTP", init.status);
+      return sendError(res, 502, "Kinescope не выдал ссылку для загрузки. Проверь API-токен и ID проекта.");
+    }
+    const videoId = payload && payload.data && String(payload.data.id || "");
+    const endpoint = payload && payload.data && String(payload.data.endpoint || "");
+    let endpointUrl;
+    try { endpointUrl = new URL(endpoint); } catch { endpointUrl = null; }
+    if (!videoId || !endpointUrl || endpointUrl.protocol !== "https:" || !/(^|\\.)kinescope\\.io$/i.test(endpointUrl.hostname)) {
+      console.error("Kinescope returned an invalid upload initialization payload.");
+      return sendError(res, 502, "Kinescope вернул некорректную ссылку загрузки.");
+    }
+    const embedUrl = safeUrl("https://kinescope.io/" + encodeURIComponent(videoId), true);
+    if (!embedUrl) return sendError(res, 502, "Не удалось сформировать ссылку видео.");
+    await pool.query(
+      "UPDATE episodes SET provider_video_id = $1, video_embed_url = $2, video_processing_status = 'uploading', " +
+      "video_error_message = NULL, is_published = FALSE, published_at = NULL, updated_at = NOW() WHERE id = $3",
+      [videoId, embedUrl, req.params.id]
+    );
+    res.set({
+      "Location": endpointUrl.toString(),
+      "Tus-Resumable": "1.0.0",
+      "Access-Control-Expose-Headers": "Location",
+      "Cache-Control": "no-store"
+    });
+    return res.status(201).end();
+  } catch (error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") return sendError(res, 504, "Kinescope не ответил вовремя. Повтори попытку.");
+    next(error);
+  }
+});
+
+app.post("/api/webhooks/kinescope", async function (req, res, next) {
+  const expectedLogin = String(process.env.KINESCOPE_WEBHOOK_LOGIN || "");
+  const expectedPassword = String(process.env.KINESCOPE_WEBHOOK_PASSWORD || "");
+  if (!expectedLogin || !expectedPassword) return sendError(res, 503, "Webhook authentication is not configured.");
+  const authorization = String(req.get("authorization") || "");
+  const match = /^Basic\\s+(.+)$/i.exec(authorization);
+  if (!match) return sendError(res, 401, "Unauthorized.");
+  let credentials = "";
+  try { credentials = Buffer.from(match[1], "base64").toString("utf8"); } catch { return sendError(res, 401, "Unauthorized."); }
+  const split = credentials.indexOf(":");
+  if (split < 0 || !constantTimeEqual(credentials.slice(0, split), expectedLogin) ||
+      !constantTimeEqual(credentials.slice(split + 1), expectedPassword)) {
+    return sendError(res, 401, "Unauthorized.");
+  }
+  const event = req.body && req.body.event;
+  const data = req.body && req.body.data;
+  if (event !== "media.update.status" || !data || !data.id || !data.status) return res.status(200).json({ ok: true, ignored: true });
+  const statusMap = {
+    pending: "waiting",
+    uploading: "uploading",
+    "pre-processing": "processing",
+    processing: "processing",
+    done: "ready",
+    error: "failed",
+    aborted: "failed",
+    suspended: "suspended"
+  };
+  const status = statusMap[String(data.status)];
+  if (!status) return res.status(200).json({ ok: true, ignored: true });
+  try {
+    const result = await pool.query(
+      "UPDATE episodes SET video_processing_status = $1, video_error_message = $2, " +
+      "updated_at = NOW() WHERE provider_video_id = $3 RETURNING id",
+      [status, status === "failed" ? cleanText(data.message, 1000) || "Ошибка обработки видео Kinescope." : null, String(data.id)]
+    );
+    res.json({ ok: true, updated: result.rowCount });
+  } catch (error) { next(error); }
+});
+
 app.post("/api/admin/news", requireAdmin, requireCsrf, async function (req, res, next) {
   try {
     const title = cleanText(req.body && req.body.title, 180);
