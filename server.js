@@ -743,6 +743,9 @@ app.post("/api/admin/projects", requireAdmin, requireCsrf, async function (req, 
 });
 app.patch("/api/admin/projects/:id", requireAdmin, requireCsrf, async function (req, res, next) {
   try {
+    const beforeProject = await pool.query("SELECT is_published FROM projects WHERE id = $1", [req.params.id]);
+    if (!beforeProject.rowCount) return sendError(res, 404, "Проект не найден.");
+    const wasPublished = beforeProject.rows[0].is_published;
     if (req.body && req.body.ageRating && !["0+","6+","12+","16+","18+"].includes(req.body.ageRating)) return sendError(res, 400, "Некорректный возрастной рейтинг.");
     if (req.body && req.body.releaseStatus && !["in_development","coming_soon","ongoing","completed"].includes(req.body.releaseStatus)) return sendError(res, 400, "Некорректный статус.");
     const allowed = {
@@ -763,6 +766,7 @@ app.patch("/api/admin/projects/:id", requireAdmin, requireCsrf, async function (
       if (Object.prototype.hasOwnProperty.call(req.body || {}, key)) {
         values.push(allowed[key][1](req.body[key]));
         assignments.push(allowed[key][0] + " = $" + values.length);
+        if (key === "isPublished" && values[values.length - 1] === true) assignments.push("published_at = COALESCE(published_at, NOW())");
       }
     }
     if (!assignments.length) return sendError(res, 400, "Нет полей для изменения.");
@@ -774,6 +778,15 @@ app.patch("/api/admin/projects/:id", requireAdmin, requireCsrf, async function (
       values
     );
     if (!result.rowCount) return sendError(res, 404, "Проект не найден.");
+    if (!wasPublished && result.rows[0].is_published) {
+      await pool.query(
+        "INSERT INTO viewer_notifications (id, viewer_id, category, title, body, target_url) " +
+        "SELECT gen_random_uuid(), v.id, 'new_premieres', 'Новая премьера: ' || p.title, 'Проект уже доступен на ANIMIX.', '/#details/' || p.slug " +
+        "FROM viewer_profiles v CROSS JOIN projects p WHERE p.id = $1 AND v.status = 'active' " +
+        "AND COALESCE((v.notification_preferences->>'new_premieres')::boolean, TRUE)",
+        [req.params.id]
+      );
+    }
     res.json({ item: result.rows[0] });
   } catch (error) { next(error); }
 });
@@ -839,9 +852,13 @@ app.post("/api/admin/seasons/:id/episodes", requireAdmin, requireCsrf, async fun
 });
 app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (req, res, next) {
   try {
+    const existing = await pool.query(
+      "SELECT e.video_embed_url, e.is_published, s.project_id FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE e.id = $1",
+      [req.params.id]
+    );
+    if (!existing.rowCount) return sendError(res, 404, "Серия не найдена.");
+    const wasPublished = existing.rows[0].is_published;
     if (req.body && req.body.isPublished === true) {
-      const existing = await pool.query("SELECT video_embed_url FROM episodes WHERE id = $1", [req.params.id]);
-      if (!existing.rowCount) return sendError(res, 404, "Серия не найдена.");
       const candidate = Object.prototype.hasOwnProperty.call(req.body, "videoEmbedUrl") ? safeUrl(req.body.videoEmbedUrl, true) : existing.rows[0].video_embed_url;
       if (!candidate) return sendError(res, 400, "Сначала добавьте ссылку на видео Kinescope.");
     }
@@ -872,6 +889,16 @@ app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (
       values
     );
     if (!result.rowCount) return sendError(res, 404, "Серия не найдена.");
+    if (!wasPublished && result.rows[0].is_published) {
+      await pool.query(
+        "INSERT INTO viewer_notifications (id, viewer_id, category, title, body, target_url) " +
+        "SELECT gen_random_uuid(), v.id, 'followed_projects', 'Новая серия: ' || p.title, $2, '/#watch/' || p.slug || '/' || $1 " +
+        "FROM viewer_project_subscriptions sub JOIN viewer_profiles v ON v.id = sub.viewer_id " +
+        "JOIN projects p ON p.id = sub.project_id WHERE sub.project_id = $3 AND v.status = 'active' " +
+        "AND COALESCE((v.notification_preferences->>'followed_projects')::boolean, TRUE)",
+        [req.params.id, result.rows[0].title, existing.rows[0].project_id]
+      );
+    }
     res.json({ item: result.rows[0] });
   } catch (error) { next(error); }
 });
@@ -886,6 +913,14 @@ app.post("/api/admin/news", requireAdmin, requireCsrf, async function (req, res,
       "INSERT INTO news (id, title, body, image_url, is_published, published_at) VALUES ($1,$2,$3,$4,$5,CASE WHEN $5 THEN NOW() ELSE NULL END) RETURNING id, title, is_published",
       [crypto.randomUUID(), title, body, imageUrl, isPublished]
     );
+    if (isPublished) {
+      await pool.query(
+        "INSERT INTO viewer_notifications (id, viewer_id, category, title, body, target_url) " +
+        "SELECT gen_random_uuid(), id, 'animix_news', 'Новости ANIMIX', $1, '/#home' " +
+        "FROM viewer_profiles WHERE status = 'active' AND COALESCE((notification_preferences->>'animix_news')::boolean, TRUE)",
+        [title]
+      );
+    }
     res.status(201).json({ item: result.rows[0] });
   } catch (error) { next(error); }
 });
