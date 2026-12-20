@@ -104,6 +104,13 @@ function requireAdmin(req, res, next) {
   if (!req.session || !req.session.adminId) return sendError(res, 401, "Требуется вход администратора.");
   next();
 }
+function requireRoles(roles) {
+  return function (req, res, next) {
+    if (!req.session || !req.session.adminId) return sendError(res, 401, "Требуется вход администратора.");
+    if (!roles.includes(req.session.adminRole)) return sendError(res, 403, "Недостаточно прав для этого действия.");
+    next();
+  };
+}
 function constantTimeEqual(a, b) {
   if (typeof a !== "string" || typeof b !== "string") return false;
   const aa = Buffer.from(a);
@@ -440,7 +447,8 @@ app.post("/api/public/projects/:slug/comments", engagementLimiter, async functio
         if (targetViewer && targetViewer !== viewerId) {
           await client.query(
             "INSERT INTO viewer_notifications (id, viewer_id, category, title, body, target_url) " +
-            "VALUES ($1,$2,'comment_replies','Новый ответ на комментарий',$3,$4)",
+            "SELECT $1,v.id,'comment_replies','Новый ответ на комментарий',$3,$4 FROM viewer_profiles v " +
+            "WHERE v.id = $2 AND COALESCE((v.notification_preferences->>'comment_replies')::boolean, TRUE)",
             [crypto.randomUUID(), targetViewer, body.slice(0, 180), "/#details/" + req.params.slug]
           );
         }
@@ -676,7 +684,7 @@ app.post("/api/admin/login", loginLimiter, requireCsrf, async function (req, res
     const email = cleanText(req.body && req.body.email, 254).toLowerCase();
     const password = req.body && typeof req.body.password === "string" ? req.body.password : "";
     if (!email || !password) return sendError(res, 400, "Введите почту и пароль.");
-    const result = await pool.query("SELECT id, email, password_hash FROM admin_users WHERE email = $1", [email]);
+    const result = await pool.query("SELECT id, email, password_hash, role FROM admin_users WHERE email = $1", [email]);
     const admin = result.rows[0];
     if (!admin || !(await bcrypt.compare(password, admin.password_hash))) return sendError(res, 401, "Неверная почта или пароль.");
     await new Promise(function (resolve, reject) {
@@ -684,13 +692,14 @@ app.post("/api/admin/login", loginLimiter, requireCsrf, async function (req, res
     });
     req.session.adminId = admin.id;
     req.session.adminEmail = admin.email;
+    req.session.adminRole = admin.role;
     req.session.csrfToken = crypto.randomBytes(32).toString("hex");
     await pool.query("UPDATE admin_users SET last_login_at = NOW() WHERE id = $1", [admin.id]);
     res.json({ ok: true, email: admin.email, csrfToken: req.session.csrfToken });
   } catch (error) { next(error); }
 });
 app.get("/api/admin/me", requireAdmin, function (req, res) {
-  res.json({ authenticated: true, email: req.session.adminEmail || "" });
+  res.json({ authenticated: true, email: req.session.adminEmail || "", role: req.session.adminRole || "admin" });
 });
 app.post("/api/admin/logout", requireAdmin, requireCsrf, function (req, res, next) {
   req.session.destroy(function (error) {
@@ -940,7 +949,7 @@ app.get("/api/admin/moderation/comments", requireAdmin, async function (req, res
   } catch (error) { next(error); }
 });
 
-app.patch("/api/admin/moderation/comments/:id", requireAdmin, requireCsrf, async function (req, res, next) {
+app.patch("/api/admin/moderation/comments/:id", requireAdmin, requireRoles(["owner","admin","moderator"]), requireCsrf, async function (req, res, next) {
   const status = cleanText(req.body && req.body.status, 20);
   const note = cleanText(req.body && req.body.note, 1000);
   if (!["published","rejected","hidden"].includes(status)) return sendError(res, 400, "Недопустимый статус комментария.");
@@ -998,7 +1007,7 @@ app.get("/api/admin/moderation/reports", requireAdmin, async function (_req, res
   } catch (error) { next(error); }
 });
 
-app.patch("/api/admin/moderation/reports/:id", requireAdmin, requireCsrf, async function (req, res, next) {
+app.patch("/api/admin/moderation/reports/:id", requireAdmin, requireRoles(["owner","admin","moderator"]), requireCsrf, async function (req, res, next) {
   const status = cleanText(req.body && req.body.status, 20);
   if (!["reviewing","resolved","dismissed"].includes(status)) return sendError(res, 400, "Недопустимый статус жалобы.");
   try {
