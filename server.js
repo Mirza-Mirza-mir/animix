@@ -215,7 +215,9 @@ app.get("/api/csrf", function (req, res) {
 
 app.get("/api/public/catalog", async function (_req, res, next) {
   try {
-    const sql = "SELECT p.id, p.slug, p.title, p.description, p.project_type, p.video_format, p.genres, p.age_rating, p.release_status, p.cover_url, p.banner_url, p.is_featured, p.created_at, COUNT(e.id) FILTER (WHERE e.is_published)::int AS episode_count " +
+    const sql = "SELECT p.id, p.slug, p.title, p.description, p.project_type, p.video_format, p.genres, p.age_rating, p.release_status, p.cover_url, p.banner_url, p.is_featured, p.created_at, COUNT(e.id) FILTER (WHERE e.is_published)::int AS episode_count, " +
+      "(SELECT COUNT(*)::int FROM viewer_project_reactions r WHERE r.project_id = p.id AND r.reaction = 'like') AS like_count, " +
+      "(SELECT COUNT(*)::int FROM comments c WHERE c.project_id = p.id AND c.moderation_status = 'published') AS comment_count " +
       "FROM projects p LEFT JOIN seasons s ON s.project_id = p.id LEFT JOIN episodes e ON e.season_id = s.id " +
       "WHERE p.is_published = TRUE AND p.is_archived = FALSE GROUP BY p.id " +
       "ORDER BY p.is_featured DESC, p.sort_order ASC, p.created_at DESC";
