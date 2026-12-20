@@ -1013,7 +1013,7 @@ app.post("/api/webhooks/kinescope", async function (req, res, next) {
   const expectedPassword = String(process.env.KINESCOPE_WEBHOOK_PASSWORD || "");
   if (!expectedLogin || !expectedPassword) return sendError(res, 503, "Webhook authentication is not configured.");
   const authorization = String(req.get("authorization") || "");
-  const match = /^Basic\\s+(.+)$/i.exec(authorization);
+  const match = /^Basic\s+(.+)$/i.exec(authorization);
   if (!match) return sendError(res, 401, "Unauthorized.");
   let credentials = "";
   try { credentials = Buffer.from(match[1], "base64").toString("utf8"); } catch { return sendError(res, 401, "Unauthorized."); }
