@@ -142,6 +142,7 @@ app.use("/api", session({
     maxAge: 8 * 60 * 60 * 1000
   }
 }));
+app.use("/api", function (_req, res, next) { res.set("Cache-Control", "no-store"); next(); });
 app.use("/api", apiLimiter);
 
 app.get("/api/health", async function (_req, res) {
