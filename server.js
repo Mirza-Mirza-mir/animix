@@ -100,6 +100,9 @@ function validProjectType(type) {
 function validUuid(value) {
   return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
+function validLanguageCode(value) {
+  return typeof value === "string" && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(value.trim());
+}
 function parseTusMetadata(header) {
   const result = {};
   for (const entry of String(header || "").split(",")) {
@@ -822,6 +825,36 @@ app.patch("/api/admin/projects/:id", requireAdmin, requireCsrf, async function (
     res.json({ item: result.rows[0] });
   } catch (error) { next(error); }
 });
+app.patch("/api/admin/seasons/:id", requireAdmin, requireCsrf, async function (req, res, next) {
+  try {
+    const allowed = {};
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "title")) {
+      const title = cleanText(req.body.title, 120);
+      if (!title) return sendError(res, 400, "Укажите название сезона.");
+      allowed.title = title;
+    }
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "seasonNumber")) {
+      const number = Number(req.body.seasonNumber);
+      if (!Number.isInteger(number) || number < 1 || number > 100) return sendError(res, 400, "Номер сезона должен быть от 1 до 100.");
+      allowed.season_number = number;
+    }
+    const keys = Object.keys(allowed);
+    if (!keys.length) return sendError(res, 400, "Нет полей для изменения.");
+    const assignments = keys.map((key,i)=>key+" = $"+(i+1));
+    const values = keys.map(key=>allowed[key]);
+    values.push(req.params.id);
+    const result = await pool.query(
+      "UPDATE seasons SET "+assignments.join(", ")+" WHERE id = $"+values.length+" RETURNING id, project_id, season_number, title",
+      values
+    );
+    if (!result.rowCount) return sendError(res, 404, "Сезон не найден.");
+    res.json({ item: result.rows[0] });
+  } catch (error) {
+    if (error.code === "23505") return sendError(res, 409, "Такой номер сезона уже существует.");
+    next(error);
+  }
+});
+
 app.post("/api/admin/projects/:id/seasons", requireAdmin, requireCsrf, async function (req, res, next) {
   try {
     const seasonNumber = Number(req.body && req.body.seasonNumber);
@@ -884,6 +917,13 @@ app.post("/api/admin/seasons/:id/episodes", requireAdmin, requireCsrf, async fun
 });
 app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (req, res, next) {
   try {
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "durationSeconds")) {
+      const duration = req.body.durationSeconds === null || req.body.durationSeconds === "" ? null : Number(req.body.durationSeconds);
+      if (duration !== null && (!Number.isInteger(duration) || duration < 0 || duration > 86400)) return sendError(res, 400, "Продолжительность должна быть от 0 до 24 часов.");
+    }
+    if (Object.prototype.hasOwnProperty.call(req.body || {}, "primaryLanguage") && !validLanguageCode(req.body.primaryLanguage)) {
+      return sendError(res, 400, "Укажите корректный код языка, например ru или en-US.");
+    }
     const existing = await pool.query(
       "SELECT e.video_embed_url, e.is_published, e.published_at, e.video_processing_status, s.project_id FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE e.id = $1",
       [req.params.id]
@@ -901,6 +941,8 @@ app.patch("/api/admin/episodes/:id", requireAdmin, requireCsrf, async function (
     const allowed = {
       title: ["title", function (v) { return cleanText(v, 160); }],
       description: ["description", function (v) { return cleanText(v, 3000); }],
+      durationSeconds: ["duration_seconds", function (v) { return v === null || v === "" ? null : Number(v); }],
+      primaryLanguage: ["primary_language", function (v) { return cleanText(v, 20).toLowerCase(); }],
       videoEmbedUrl: ["video_embed_url", function (v) { return v ? safeUrl(v, true) : null; }],
       thumbnailUrl: ["thumbnail_url", function (v) { return safeUrl(v, false); }],
       isPublished: ["is_published", function (v) { return v === true; }]
