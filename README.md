@@ -43,6 +43,7 @@ Node.js / Express API intended for Timeweb Cloud App Platform. PostgreSQL stores
 - POST /api/admin/projects
 - PATCH /api/admin/projects/:id
 - POST /api/admin/projects/:id/seasons
+- POST /api/admin/projects/:id/film — atomically create the film section and its main episode
 - POST /api/admin/seasons/:id/episodes
 - PATCH /api/admin/episodes/:id
 - POST /api/admin/news
@@ -59,7 +60,7 @@ Node.js / Express API intended for Timeweb Cloud App Platform. PostgreSQL stores
 Admin write routes require a logged-in administrator and session-bound CSRF token. Sessions are stored in PostgreSQL. Login attempts and public engagement routes are rate-limited. Moderation changes are recorded in the audit trail. Admin roles are stored in the database; moderation requires owner, admin or moderator privileges. Kinescope videos use the official IFrame Player API so server-side watch sessions are only counted after verified playback heartbeats.
 
 ## Admin panel
-After deployment, open /admin.html. It allows the administrator to create project drafts, add seasons and episodes, upload large video files directly to Kinescope with resumable TUS transfers, attach existing Kinescope video links, publish/unpublish projects and episodes, archive projects, add news, view analytics and moderate guest comments and viewer reports. The Kinescope API token remains on the server. Subtitle files up to 5 MB can be uploaded from the admin panel and are attached to the corresponding Kinescope video. The player remembers subtitle-language choice per video. For multilingual audio, prepare one MKV file with multiple audio streams (for example with MKVToolNix) and upload that file as the episode video; Kinescope exposes the audio choices in its own player controls.
+After deployment, open /admin.html. The admin panel provides project editing, visual forms for creating seasons, episodes and films, resumable direct video uploads to Kinescope, video-link attachment, publishing controls, news management, analytics and comment/report moderation. The Kinescope API token remains on the server. Subtitle files up to 5 MB can be uploaded from the admin panel and are attached to the corresponding Kinescope video. The player remembers subtitle-language choice per video. For multilingual audio, prepare one MKV file with multiple audio streams (for example with MKVToolNix) and upload that file as the episode video; Kinescope exposes the audio choices in its own player controls.
 
 ## Database
 Database structure is managed by ordered SQL files in migrations/. The server creates schema_migrations and applies each version exactly once inside a transaction protected by a PostgreSQL advisory lock. Migration 001 creates the original catalogue foundation; migration 002 adds anonymous viewers, follows, notifications, comments/replies, moderation, reactions, watch sessions, 30-second qualified views, playback progress, daily analytics, media metadata, audio tracks and subtitle tracks. schema.sql is retained as the original baseline reference and is not the migration runner.
