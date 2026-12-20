@@ -418,7 +418,7 @@ app.post("/api/public/projects/:slug/comments", engagementLimiter, async functio
       );
       if (!parent.rowCount) { await client.query("ROLLBACK"); return sendError(res, 404, "Комментарий для ответа не найден."); }
     }
-    const flagged = /(https?:\\/\\/|www\\.)/i.test(body) || /(.)\\1{9,}/u.test(body);
+    const flagged = /https?:\/\/|www\./i.test(body) || /(.)\1{9,}/u.test(body);
     const status = flagged ? "pending" : "published";
     const result = await client.query(
       "INSERT INTO comments (id, project_id, episode_id, viewer_id, parent_id, body, moderation_status) " +
