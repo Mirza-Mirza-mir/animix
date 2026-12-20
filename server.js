@@ -10,6 +10,7 @@ const connectPgSimple = require("connect-pg-simple");
 const bcrypt = require("bcryptjs");
 const { Pool } = require("pg");
 const { rateLimit } = require("express-rate-limit");
+const multer = require("multer");
 
 const PORT = Number(process.env.PORT || 3000);
 const NODE_ENV = process.env.NODE_ENV || "development";
@@ -27,6 +28,10 @@ const pool = new Pool({
 });
 
 const app = express();
+const subtitleUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 2, fieldSize: 1000 }
+});
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use(helmet({
@@ -263,6 +268,22 @@ app.get("/api/public/projects/:slug", async function (req, res, next) {
       "GROUP BY s.id ORDER BY s.season_number",
       [project.id]
     );
+    const episodeIds = seasons.rows.flatMap(function (season) { return season.episodes.map(function (episode) { return episode.id; }); });
+    if (episodeIds.length) {
+      const subtitleResult = await pool.query(
+        "SELECT episode_id, language_code, label, is_default FROM episode_subtitle_tracks " +
+        "WHERE episode_id = ANY($1::uuid[]) ORDER BY sort_order, language_code",
+        [episodeIds]
+      );
+      const subtitlesByEpisode = new Map();
+      for (const track of subtitleResult.rows) {
+        if (!subtitlesByEpisode.has(track.episode_id)) subtitlesByEpisode.set(track.episode_id, []);
+        subtitlesByEpisode.get(track.episode_id).push(track);
+      }
+      for (const season of seasons.rows) {
+        for (const episode of season.episodes) episode.subtitle_tracks = subtitlesByEpisode.get(episode.id) || [];
+      }
+    }
     res.json(Object.assign({}, project, { seasons: seasons.rows }));
   } catch (error) { next(error); }
 });
@@ -739,7 +760,7 @@ app.get("/api/admin/projects", requireAdmin, async function (_req, res, next) {
     const sql = "SELECT p.*, " +
       "(SELECT COUNT(*)::int FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE s.project_id = p.id AND e.is_published = TRUE) AS episode_count, " +
       "COALESCE((SELECT json_agg(json_build_object('id', s.id, 'season_number', s.season_number, 'title', s.title, 'episodes', " +
-      "(SELECT COALESCE(json_agg(json_build_object('id', e.id, 'episode_number', e.episode_number, 'title', e.title, 'description', e.description, 'duration_seconds', e.duration_seconds, 'primary_language', e.primary_language, 'thumbnail_url', e.thumbnail_url, 'video_embed_url', e.video_embed_url, 'is_published', e.is_published, 'video_processing_status', e.video_processing_status, 'video_error_message', e.video_error_message) ORDER BY e.episode_number), '[]'::json) FROM episodes e WHERE e.season_id = s.id)) ORDER BY s.season_number) FROM seasons s WHERE s.project_id = p.id), '[]'::json) AS seasons " +
+      "(SELECT COALESCE(json_agg(json_build_object('id', e.id, 'episode_number', e.episode_number, 'title', e.title, 'description', e.description, 'duration_seconds', e.duration_seconds, 'primary_language', e.primary_language, 'thumbnail_url', e.thumbnail_url, 'video_embed_url', e.video_embed_url, 'is_published', e.is_published, 'video_processing_status', e.video_processing_status, 'video_error_message', e.video_error_message, 'subtitle_tracks', (SELECT COALESCE(json_agg(json_build_object('id', st.id, 'language_code', st.language_code, 'label', st.label) ORDER BY st.sort_order), '[]'::json) FROM episode_subtitle_tracks st WHERE st.episode_id = e.id)) ORDER BY e.episode_number), '[]'::json) FROM episodes e WHERE e.season_id = s.id)) ORDER BY s.season_number) FROM seasons s WHERE s.project_id = p.id), '[]'::json) AS seasons " +
       "FROM projects p ORDER BY p.created_at DESC";
     const result = await pool.query(sql);
     res.json({ items: result.rows });
@@ -1098,6 +1119,82 @@ app.post("/api/webhooks/kinescope", async function (req, res, next) {
     );
     res.json({ ok: true, updated: result.rowCount });
   } catch (error) { next(error); }
+});
+
+app.post("/api/admin/episodes/:id/subtitles", requireAdmin, requireRoles(["owner","admin","editor"]), requireCsrf, subtitleUpload.single("file"), async function (req, res, next) {
+  const language = cleanText(req.body && req.body.language, 12).toLowerCase();
+  const description = cleanText(req.body && req.body.description, 160);
+  const file = req.file;
+  if (!/^[a-z]{2}$/i.test(language)) return sendError(res, 400, "Для субтитров укажи двухбуквенный код языка, например ru или en.");
+  if (!file) return sendError(res, 400, "Выбери файл субтитров.");
+  const extension = path.extname(file.originalname || "").toLowerCase();
+  if (![".vtt",".srt"].includes(extension)) return sendError(res, 415, "Поддерживаются только файлы VTT и SRT.");
+  if (file.buffer.includes(0)) return sendError(res, 415, "Файл субтитров должен быть текстовым.");
+  const apiToken = String(process.env.KINESCOPE_API_TOKEN || "").trim();
+  if (!apiToken || !validUuid(apiToken)) return sendError(res, 503, "API-токен Kinescope не настроен на сервере.");
+  try {
+    const episode = await pool.query(
+      "SELECT provider_video_id, video_processing_status FROM episodes WHERE id = $1",
+      [req.params.id]
+    );
+    if (!episode.rowCount) return sendError(res, 404, "Серия не найдена.");
+    if (!episode.rows[0].provider_video_id || episode.rows[0].video_processing_status !== "ready") {
+      return sendError(res, 409, "Сначала загрузи видео и дождись окончания обработки.");
+    }
+    const form = new FormData();
+    form.append("language", language);
+    form.append("description", description || file.originalname);
+    form.append("file", new Blob([file.buffer], { type: extension === ".vtt" ? "text/vtt" : "application/x-subrip" }), path.basename(file.originalname || ("subtitles"+extension)));
+    const response = await fetch(
+      "https://api.kinescope.io/v1/videos/" + encodeURIComponent(episode.rows[0].provider_video_id) + "/subtitles",
+      { method: "POST", headers: { "Authorization": "Bearer " + apiToken }, body: form, signal: AbortSignal.timeout(60000) }
+    );
+    let payload = {};
+    try { payload = await response.json(); } catch { /* malformed provider response */ }
+    if (!response.ok || !payload.data || !payload.data.id) {
+      console.error("Kinescope subtitle upload failed with HTTP", response.status);
+      return sendError(res, 502, "Kinescope не смог обработать файл субтитров.");
+    }
+    const track = payload.data;
+    const maxOrder = await pool.query(
+      "SELECT COALESCE(MAX(sort_order),0)::int AS sort_order FROM episode_subtitle_tracks WHERE episode_id = $1",
+      [req.params.id]
+    );
+    const result = await pool.query(
+      "INSERT INTO episode_subtitle_tracks (id, episode_id, language_code, label, source_url, format, is_default, sort_order, provider_track_id, provider_status) " +
+      "VALUES ($1,$2,$3,$4,$5,$6,FALSE,$7,$8,$9) RETURNING id, language_code, label, format, provider_status",
+      [crypto.randomUUID(), req.params.id, track.language || language, description || file.originalname, track.url || "", extension.slice(1), (maxOrder.rows[0].sort_order || 0) + 1, String(track.id), "done"]
+    );
+    res.status(201).json({ item: result.rows[0] });
+  } catch (error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") return sendError(res, 504, "Kinescope не ответил вовремя. Повтори загрузку.");
+    next(error);
+  }
+});
+
+app.delete("/api/admin/subtitles/:id", requireAdmin, requireRoles(["owner","admin","editor"]), requireCsrf, async function (req, res, next) {
+  const apiToken = String(process.env.KINESCOPE_API_TOKEN || "").trim();
+  try {
+    const result = await pool.query(
+      "SELECT st.id, st.provider_track_id, e.provider_video_id FROM episode_subtitle_tracks st " +
+      "JOIN episodes e ON e.id = st.episode_id WHERE st.id = $1",
+      [req.params.id]
+    );
+    if (!result.rowCount) return sendError(res, 404, "Дорожка субтитров не найдена.");
+    const track = result.rows[0];
+    if (track.provider_track_id && track.provider_video_id && apiToken) {
+      const remote = await fetch(
+        "https://api.kinescope.io/v1/videos/" + encodeURIComponent(track.provider_video_id) + "/subtitles/" + encodeURIComponent(track.provider_track_id),
+        { method: "DELETE", headers: { "Authorization": "Bearer " + apiToken }, signal: AbortSignal.timeout(20000) }
+      );
+      if (!remote.ok && remote.status !== 404) return sendError(res, 502, "Kinescope не смог удалить дорожку субтитров.");
+    }
+    await pool.query("DELETE FROM episode_subtitle_tracks WHERE id = $1", [req.params.id]);
+    res.json({ ok: true });
+  } catch (error) {
+    if (error.name === "TimeoutError" || error.name === "AbortError") return sendError(res, 504, "Kinescope не ответил вовремя.");
+    next(error);
+  }
 });
 
 app.post("/api/admin/news", requireAdmin, requireCsrf, async function (req, res, next) {
