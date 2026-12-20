@@ -86,7 +86,7 @@ $("#projectsList").addEventListener("click",async e=>{
    const title=prompt("Название фильма:","Полная версия");if(!title)return;
    const season=await api("./api/admin/projects/"+b.dataset.film+"/seasons",{method:"POST",body:JSON.stringify({seasonNumber:1,title:"Фильм"})});
    const duration=prompt("Продолжительность в секундах (можно оставить пустым):","");
-   const embed=prompt("HTTPS-ссылка на embed-плеер Kinescope (можно добавить позже):","");
+   const embed=prompt("Ссылка на видео Kinescope (например, https://kinescope.io/ID или https://kinescope.io/embed/ID). Можно добавить позже:","");
    await api("./api/admin/seasons/"+season.item.id+"/episodes",{method:"POST",body:JSON.stringify({episodeNumber:1,title,durationSeconds:duration||null,videoEmbedUrl:embed||null,isPublished:false})});
    await loadProjects();
   }else if(b.dataset.season){
@@ -98,11 +98,11 @@ $("#projectsList").addEventListener("click",async e=>{
    const number=Number(b.dataset.next||1);
    const title=prompt("Название серии:","Серия "+number);if(!title)return;
    const duration=prompt("Продолжительность в секундах (можно оставить пустым):","");
-   const embed=prompt("HTTPS-ссылка на embed-плеер Kinescope (можно добавить позже):","");
+   const embed=prompt("Ссылка на видео Kinescope (например, https://kinescope.io/ID или https://kinescope.io/embed/ID). Можно добавить позже:","");
    await api("./api/admin/seasons/"+b.dataset.episode+"/episodes",{method:"POST",body:JSON.stringify({episodeNumber:number,title,durationSeconds:duration||null,videoEmbedUrl:embed||null,isPublished:false})});
    await loadProjects();
   }else if(b.dataset.video){
-   const value=prompt("Вставь HTTPS embed-ссылку Kinescope. Пустое поле удалит ссылку:",b.dataset.current||"");
+   const value=prompt("Вставь ссылку на видео Kinescope (https://kinescope.io/ID или /embed/ID). Пустое поле удалит ссылку:",b.dataset.current||"");
    if(value===null)return;
    await api("./api/admin/episodes/"+b.dataset.video,{method:"PATCH",body:JSON.stringify({videoEmbedUrl:value.trim()||null})});
    await loadProjects();
