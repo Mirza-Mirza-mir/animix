@@ -425,6 +425,7 @@ app.get("/api/public/projects/:slug/comments", async function (req, res, next) {
     const projectId = project.rows[0].id;
     const viewerId = validUuid(req.query.viewerId) ? req.query.viewerId : null;
     const episodeId = validUuid(req.query.episodeId) ? req.query.episodeId : null;
+    const projectOnly = req.query.scope === "project";
     const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
     const offset = Math.max(0, Math.min(10000, Number(req.query.offset) || 0));
     const top = await pool.query(
@@ -435,8 +436,9 @@ app.get("/api/public/projects/:slug/comments", async function (req, res, next) {
       "FROM comments c LEFT JOIN viewer_profiles v ON v.id = c.viewer_id " +
       "WHERE c.project_id = $1 AND c.parent_id IS NULL AND c.moderation_status = 'published' " +
       "AND ($5::uuid IS NULL OR c.episode_id = $5) " +
+      "AND (NOT $6::boolean OR c.episode_id IS NULL) " +
       "ORDER BY c.created_at DESC LIMIT $3 OFFSET $4",
-      [projectId, viewerId, limit, offset, episodeId]
+      [projectId, viewerId, limit, offset, episodeId, projectOnly]
     );
     const ids = top.rows.map(function (row) { return row.id; });
     let replies = [];
