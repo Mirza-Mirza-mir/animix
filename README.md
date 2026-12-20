@@ -4,7 +4,7 @@ ANIMIX is a progressive web app for vertical AI series (9:16), horizontal animat
 
 ## Frontend
 - Responsive mobile and desktop application.
-- Home sections: continue watching, news, popular, top by likes, coming soon.
+- Home sections: continue watching, latest news, popular, top by likes, coming soon; a separate searchable, paginated news archive is available.
 - Unified catalog with format filters, search, genre/status/age filters and progressive loading.
 - Project pages, season and episode lists, adaptive vertical/horizontal player slot.
 - Local favorites and viewing history on the current device.
@@ -32,7 +32,7 @@ Node.js / Express API intended for Timeweb Cloud App Platform. PostgreSQL stores
 - POST /api/public/watch-sessions — start a playback session
 - POST /api/public/watch-sessions/:id/heartbeat — save playback progress and qualify a view after 30 seconds
 - POST /api/public/watch-sessions/:id/finish — finish a playback session
-- GET /api/public/news
+- GET /api/public/news — searchable public news with limit/offset pagination
 
 ### Admin API
 - GET /api/csrf
