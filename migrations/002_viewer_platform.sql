@@ -258,6 +258,16 @@ CREATE TABLE IF NOT EXISTS project_daily_stats (
   PRIMARY KEY (project_id, stat_date)
 );
 
+-- Distinct project viewers are counted once per project and calendar day, regardless of episodes watched.
+CREATE TABLE IF NOT EXISTS project_viewers_daily (
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  viewer_id UUID NOT NULL REFERENCES viewer_profiles(id) ON DELETE CASCADE,
+  stat_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (project_id, viewer_id, stat_date)
+);
+CREATE INDEX IF NOT EXISTS project_viewers_daily_date_idx ON project_viewers_daily (project_id, stat_date);
+
 -- Media metadata only; binary objects remain in S3, never in PostgreSQL.
 CREATE TABLE IF NOT EXISTS media_assets (
   id UUID PRIMARY KEY,
