@@ -94,6 +94,11 @@ const requiredServerFeatures = [
   "/api/admin/media/upload",
   "DeleteObjectCommand",
   "cleanupReplacedImage",
+  "app.get(\"/api/admin/news\"",
+  "app.patch(\"/api/admin/news/:id\"",
+  "app.patch(\"/api/admin/projects/:id\", requireAdmin, requireRoles([\"owner\",\"admin\",\"editor\"])",
+  "app.patch(\"/api/admin/episodes/:id\", requireAdmin, requireRoles([\"owner\",\"admin\",\"editor\"])",
+  "before.image_url && before.image_url !== nextImage",
   "SELECT cover_url AS current_url FROM projects WHERE id = $1 FOR UPDATE",
   "SELECT thumbnail_url AS current_url FROM episodes WHERE id = $1 FOR UPDATE",
   "SELECT image_url AS current_url FROM news WHERE id = $1 FOR UPDATE",
@@ -122,7 +127,11 @@ const requiredAdminFeatures = [
   'data-image-upload="episode_thumbnail"',
   'data-image-upload="news_image"',
   "function openProjectEditor(p)",
-  "data-upload-video"
+  "data-upload-video",
+  "id=\"newsList\"",
+  "id=\"editNewsForm\"",
+  "async function loadNews()",
+  "data-toggle-news"
 ];
 for (const feature of requiredAdminFeatures) {
   if (!admin.includes(feature)) failures.push("admin.html: missing expected feature " + feature);
