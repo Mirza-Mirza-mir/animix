@@ -39,11 +39,13 @@ async function loadProjects(){
  try{
   const d=await api("./api/admin/projects");
   $("#projectsList").innerHTML=d.items.length?d.items.map(p=>{
+   const isFilm=p.project_type==="feature_film"||p.project_type==="short_film";
    const seasons=(p.seasons||[]).map(season=>{
     const episodes=(season.episodes||[]).map(ep=>'<div class="muted" style="padding:6px 0 6px 12px;border-top:1px solid #29313f">Серия '+ep.episode_number+': '+esc(ep.title)+' · '+(ep.is_published?"опубликована":"черновик")+' · '+(ep.video_embed_url?"видео добавлено":"нет видео")+'<div class="actions"><button class="btn secondary" data-video="'+ep.id+'" data-current="'+esc(ep.video_embed_url||"")+'">Ссылка Kinescope</button><button class="btn secondary" data-episode-publish="'+ep.id+'" data-value="'+(!ep.is_published)+'" data-has-video="'+(!!ep.video_embed_url)+'">'+(ep.is_published?"Снять с публикации":"Опубликовать серию")+'</button></div></div>').join("");
     return '<div style="padding:10px 0;border-top:1px solid #29313f"><b>'+esc(season.title)+'</b><div class="muted">Сезон '+season.season_number+'</div>'+episodes+'<div class="actions"><button class="btn secondary" data-episode="'+season.id+'" data-next="'+((season.episodes||[]).length+1)+'">＋ Добавить серию</button></div></div>';
    }).join("");
-   return '<article class="project"><div class="project-head"><div><div class="project-title">'+esc(p.title)+'</div><div class="muted">'+esc(p.project_type)+' · '+esc(p.age_rating)+' · '+(p.episode_count||0)+' опубликованных серий</div></div><span class="status">'+(p.is_published?"Опубликован":"Черновик")+'</span></div><div class="actions"><button class="btn secondary" data-publish="'+p.id+'" data-value="'+(!p.is_published)+'">'+(p.is_published?"Снять с публикации":"Опубликовать")+'</button><button class="btn secondary" data-season="'+p.id+'">＋ Добавить сезон</button><button class="btn secondary" data-archive="'+p.id+'">В архив</button></div>'+seasons+'</article>';
+   const addContentButton=isFilm?((p.seasons||[]).length?"":'<button class="btn secondary" data-film="'+p.id+'">＋ Добавить фильм</button>'):'<button class="btn secondary" data-season="'+p.id+'">＋ Добавить сезон</button>';
+   return '<article class="project"><div class="project-head"><div><div class="project-title">'+esc(p.title)+'</div><div class="muted">'+esc(p.project_type)+' · '+esc(p.age_rating)+' · '+(p.episode_count||0)+' опубликованных серий</div></div><span class="status">'+(p.is_published?"Опубликован":"Черновик")+'</span></div><div class="actions"><button class="btn secondary" data-publish="'+p.id+'" data-value="'+(!p.is_published)+'">'+(p.is_published?"Снять с публикации":"Опубликовать")+'</button> '+addContentButton+'<button class="btn secondary" data-archive="'+p.id+'">В архив</button></div>'+seasons+'</article>';
   }).join(""):'<p class="muted">Проектов пока нет. Создай первый в форме выше.</p>';
  }catch(e){$("#projectsList").innerHTML='<p class="err">'+esc(e.message)+'</p>'}
 }
@@ -55,6 +57,13 @@ $("#projectsList").addEventListener("click",async e=>{
    await loadProjects();
   }else if(b.dataset.archive){
    await api("./api/admin/projects/"+b.dataset.archive,{method:"PATCH",body:JSON.stringify({isArchived:true,isPublished:false})});
+   await loadProjects();
+  }else if(b.dataset.film){
+   const title=prompt("Название фильма:","Полная версия");if(!title)return;
+   const season=await api("./api/admin/projects/"+b.dataset.film+"/seasons",{method:"POST",body:JSON.stringify({seasonNumber:1,title:"Фильм"})});
+   const duration=prompt("Продолжительность в секундах (можно оставить пустым):","");
+   const embed=prompt("HTTPS-ссылка на embed-плеер Kinescope (можно добавить позже):","");
+   await api("./api/admin/seasons/"+season.item.id+"/episodes",{method:"POST",body:JSON.stringify({episodeNumber:1,title,durationSeconds:duration||null,videoEmbedUrl:embed||null,isPublished:false})});
    await loadProjects();
   }else if(b.dataset.season){
    const number=Number(prompt("Номер сезона (например, 1):","1"));if(!Number.isInteger(number)||number<1)return;
