@@ -107,9 +107,54 @@ function requireCsrf(req, res, next) {
   next();
 }
 
+async function runMigrations() {
+  const migrationsDir = path.join(__dirname, "migrations");
+  if (!fs.existsSync(migrationsDir)) throw new Error("Папка migrations не найдена.");
+
+  await pool.query(
+    "CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"
+  );
+
+  const files = fs.readdirSync(migrationsDir)
+    .filter(function (name) { return /^\\d+_[a-z0-9_-]+\\.sql$/i.test(name); })
+    .sort();
+
+  const client = await pool.connect();
+  try {
+    for (const file of files) {
+      const version = file;
+      const migrationSql = fs.readFileSync(path.join(migrationsDir, file), "utf8");
+      await client.query("BEGIN");
+      try {
+        // Transaction-level advisory lock prevents two app instances migrating at once.
+        await client.query("SELECT pg_advisory_xact_lock($1, $2)", [193681, 1]);
+        const applied = await client.query(
+          "SELECT 1 FROM schema_migrations WHERE version = $1",
+          [version]
+        );
+        if (applied.rowCount) {
+          await client.query("COMMIT");
+          continue;
+        }
+        await client.query(migrationSql);
+        await client.query(
+          "INSERT INTO schema_migrations (version) VALUES ($1)",
+          [version]
+        );
+        await client.query("COMMIT");
+        console.log("Применена миграция ANIMIX: " + version);
+      } catch (error) {
+        await client.query("ROLLBACK");
+        throw error;
+      }
+    }
+  } finally {
+    client.release();
+  }
+}
+
 async function ensureSchema() {
-  const sql = fs.readFileSync(path.join(__dirname, "schema.sql"), "utf8");
-  await pool.query(sql);
+  await runMigrations();
   const count = await pool.query("SELECT COUNT(*)::int AS count FROM admin_users");
   if (count.rows[0].count === 0) {
     if (!ADMIN_EMAIL || ADMIN_PASSWORD.length < 14) {
