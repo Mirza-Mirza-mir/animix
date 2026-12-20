@@ -78,9 +78,10 @@ async function uploadEpisodeVideo(file,episodeId,title){
  if(!file.type.startsWith("video/")&&!/\.(mp4|mov|m4v|mkv|webm|avi)$/i.test(file.name)){setVideoUploadStatus("Выбери видеофайл MP4, MOV, MKV, WebM или AVI.");return}
  const cancel=$("#cancelVideoUpload");if(cancel)cancel.disabled=false;
  setVideoUploadStatus("Подготавливаю защищённую загрузку: "+file.name);
+ const initEndpoint=new URL("./api/admin/episodes/"+encodeURIComponent(episodeId)+"/video-upload",location.href).href;
  const upload=new window.tus.Upload(file,{
-  endpoint:"./api/admin/episodes/"+encodeURIComponent(episodeId)+"/video-upload",
-  headers:{"x-csrf-token":csrfToken},
+  endpoint:initEndpoint,
+  onBeforeRequest:req=>{if(req.getMethod()==="POST"&&req.getURL()===initEndpoint)req.setHeader("x-csrf-token",csrfToken)},
   retryDelays:[0,3000,5000,10000,20000],
   chunkSize:10*1024*1024,
   metadata:{filename:file.name,filetype:file.type||"video/mp4"},
