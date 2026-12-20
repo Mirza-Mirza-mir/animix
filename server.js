@@ -626,7 +626,9 @@ app.post("/api/public/watch-sessions/:id/heartbeat", async function (req, res, n
     );
     const projectId = projectResult.rows[0].project_id;
     const duration = sessionRow.duration_seconds;
-    const completed = duration !== null && sessionRow.last_position_seconds >= Math.max(0, duration - 3);
+    const completed = duration !== null &&
+      sessionRow.last_position_seconds >= Math.max(0, duration - 3) &&
+      sessionRow.watched_seconds >= Math.ceil(duration * 0.8);
     await client.query(
       "INSERT INTO watch_progress (viewer_id, episode_id, position_seconds, duration_seconds, completed_at) " +
       "VALUES ($1,$2,$3,$4,CASE WHEN $5 THEN NOW() ELSE NULL END) " +
