@@ -19,6 +19,7 @@
 <section class="panel hidden" id="editProjectPanel"><div class="project-head"><div><h2 class="section-title">Редактировать проект</h2><p class="muted">Изменения применятся к карточке в каталоге.</p></div><button id="cancelEditProject" class="btn secondary" type="button">Закрыть</button></div><form id="editProjectForm"><input type="hidden" id="editProjectId"><label for="editTitle">Название</label><input id="editTitle" class="field" maxlength="160" required><label for="editDescription">Описание</label><textarea id="editDescription" class="field" rows="4"></textarea><div class="grid"><div><label for="editAge">Возрастной рейтинг</label><select id="editAge" class="field"><option>0+</option><option>6+</option><option>12+</option><option>16+</option><option>18+</option></select></div><div><label for="editStatus">Статус</label><select id="editStatus" class="field"><option value="in_development">В разработке</option><option value="coming_soon">Скоро</option><option value="ongoing">Продолжается</option><option value="completed">Завершён</option></select></div></div><label for="editGenres">Жанры (через запятую)</label><input id="editGenres" class="field" placeholder="Приключения, Фэнтези"><div class="grid"><div><label for="editCover">Ссылка на постер HTTPS</label><input id="editCover" class="field" type="url"></div><div><label for="editBanner">Ссылка на баннер HTTPS</label><input id="editBanner" class="field" type="url"></div></div><label><input type="checkbox" id="editFeatured"> Выделить проект на главной</label><button class="btn" type="submit">Сохранить изменения</button><div id="editProjectMessage" class="muted"></div></form></section>
 <section class="panel hidden" id="editSeasonPanel"><div class="project-head"><div><h2 class="section-title">Редактировать сезон</h2></div><button id="cancelEditSeason" class="btn secondary" type="button">Закрыть</button></div><form id="editSeasonForm"><input type="hidden" id="editSeasonId"><label for="editSeasonNumber">Номер сезона</label><input id="editSeasonNumber" class="field" type="number" min="1" max="100" required><label for="editSeasonTitle">Название</label><input id="editSeasonTitle" class="field" maxlength="120" required><button class="btn" type="submit">Сохранить сезон</button><div id="editSeasonMessage" class="muted"></div></form></section>
 <section class="panel hidden" id="editEpisodePanel"><div class="project-head"><div><h2 class="section-title">Редактировать серию</h2></div><button id="cancelEditEpisode" class="btn secondary" type="button">Закрыть</button></div><form id="editEpisodeForm"><input type="hidden" id="editEpisodeId"><label for="editEpisodeTitle">Название</label><input id="editEpisodeTitle" class="field" maxlength="160" required><label for="editEpisodeDescription">Описание</label><textarea id="editEpisodeDescription" class="field" rows="3"></textarea><div class="grid"><div><label for="editEpisodeDuration">Длительность, секунд</label><input id="editEpisodeDuration" class="field" type="number" min="0" max="86400"></div><div><label for="editEpisodeLanguage">Язык оригинала</label><input id="editEpisodeLanguage" class="field" maxlength="20" placeholder="ru или en-US"></div></div><label for="editEpisodeThumbnail">Ссылка на миниатюру HTTPS</label><input id="editEpisodeThumbnail" class="field" type="url"><button class="btn" type="submit">Сохранить серию</button><div id="editEpisodeMessage" class="muted"></div></form></section>
+<section class="panel hidden" id="createContentPanel"><div class="project-head"><div><h2 class="section-title" id="contentPanelTitle">Добавить контент</h2><p class="muted" id="contentPanelHint">Заполни поля и сохрани.</p></div><button id="cancelCreateContent" class="btn secondary" type="button">Закрыть</button></div><form id="createContentForm"><input type="hidden" id="contentMode"><input type="hidden" id="contentProjectId"><input type="hidden" id="contentSeasonId"><div id="contentNumberField"><label for="contentNumber" id="contentNumberLabel">Номер</label><input id="contentNumber" class="field" type="number" min="1" max="10000" required></div><label for="contentTitle" id="contentTitleLabel">Название</label><input id="contentTitle" class="field" maxlength="160" required><div id="contentDescriptionField"><label for="contentDescription">Описание</label><textarea id="contentDescription" class="field" rows="3" maxlength="3000"></textarea></div><div id="contentDurationField"><label for="contentDuration">Продолжительность, секунд</label><input id="contentDuration" class="field" type="number" min="0" max="86400"></div><button class="btn" type="submit">Сохранить</button><div id="createContentMessage" class="muted" aria-live="polite"></div></form></section>
 <section class="panel"><h2 class="section-title">Каталог и сезоны</h2><p class="muted">Создавай сезоны и серии. Проект можно опубликовать после проверки карточки.</p><div id="projectsList"></div><input id="videoFileInput" type="file" accept="video/*,.mp4,.mov,.m4v,.mkv,.webm,.avi" hidden><input id="subtitleFileInput" type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" hidden><div id="videoUploadStatus" class="muted" aria-live="polite"></div><div class="actions"><button id="cancelVideoUpload" class="btn secondary" type="button" disabled>Отменить загрузку</button></div></section>
 <section class="panel"><div class="project-head"><div><h2 class="section-title">Аналитика ANIMIX</h2><p class="muted">Просмотры учитываются после 30 секунд фактического воспроизведения.</p></div><select id="analyticsPeriod" class="field" style="width:auto"><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select></div><div id="analyticsTotals" class="analytics-grid"><div class="muted">Загрузка аналитики…</div></div><div class="analytics-columns"><div><h3>Просмотры по дням</h3><div id="analyticsChart" class="analytics-chart"></div></div><div><h3>Популярные проекты</h3><div id="analyticsTop" class="analytics-top"></div></div></div></section>
 <section class="panel"><div class="project-head"><div><h2 class="section-title">Модерация</h2><p class="muted">Комментарии, ожидающие проверки, и жалобы зрителей.</p></div><button id="refreshModeration" class="btn secondary">Обновить</button></div><div id="moderationList"><p class="muted">Очередь загружается…</p></div></section>
@@ -58,6 +59,50 @@ $("#editEpisodeForm").addEventListener("submit",async e=>{
  catch(err){message($("#editEpisodeMessage"),err.message,false)}
 });
 $("#cancelEditProject").addEventListener("click",()=>$("#editProjectPanel").classList.add("hidden"));
+$("#cancelCreateContent").addEventListener("click",()=>$("#createContentPanel").classList.add("hidden"));
+function openContentEditor(mode,projectId,seasonId,nextNumber){
+ $("#createContentForm").reset();
+ $("#contentMode").value=mode;
+ $("#contentProjectId").value=projectId||"";
+ $("#contentSeasonId").value=seasonId||"";
+ const isSeason=mode==="season",isFilm=mode==="film";
+ $("#contentPanelTitle").textContent=isSeason?"Добавить сезон":isFilm?"Добавить фильм":"Добавить серию";
+ $("#contentPanelHint").textContent=isSeason?"Создай сезон проекта.":"После сохранения можно загрузить видеофайл в Kinescope.";
+ $("#contentNumberField").classList.toggle("hidden",isFilm);
+ $("#contentDescriptionField").classList.toggle("hidden",isSeason);
+ $("#contentDurationField").classList.toggle("hidden",isSeason);
+ $("#contentNumberLabel").textContent=isSeason?"Номер сезона":"Номер серии";
+ $("#contentTitleLabel").textContent=isSeason?"Название сезона":"Название";
+ $("#contentNumber").value=String(nextNumber||1);
+ $("#contentNumber").required=!isFilm;
+ $("#contentTitle").value=isSeason?"Сезон "+(nextNumber||1):isFilm?"Полная версия":"";
+ $("#createContentMessage").textContent="";
+ $("#createContentPanel").classList.remove("hidden");
+ $("#createContentPanel").scrollIntoView({behavior:"smooth",block:"start"});
+}
+$("#createContentForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const mode=$("#contentMode").value,projectId=$("#contentProjectId").value,seasonId=$("#contentSeasonId").value;
+ const title=$("#contentTitle").value.trim(),description=$("#contentDescription").value.trim();
+ const durationValue=$("#contentDuration").value;
+ const durationSeconds=durationValue===""?null:Number(durationValue);
+ try{
+  if(!title)throw new Error("Укажи название.");
+  if(durationSeconds!==null&&(!Number.isInteger(durationSeconds)||durationSeconds<0||durationSeconds>86400))throw new Error("Проверь продолжительность.");
+  if(mode==="season"){
+   await api("./api/admin/projects/"+encodeURIComponent(projectId)+"/seasons",{method:"POST",body:JSON.stringify({seasonNumber:Number($("#contentNumber").value),title})});
+  }else if(mode==="episode"){
+   await api("./api/admin/seasons/"+encodeURIComponent(seasonId)+"/episodes",{method:"POST",body:JSON.stringify({episodeNumber:Number($("#contentNumber").value),title,description,durationSeconds,isPublished:false})});
+  }else if(mode==="film"){
+   await api("./api/admin/projects/"+encodeURIComponent(projectId)+"/film",{method:"POST",body:JSON.stringify({title,description,durationSeconds})});
+  }else{
+   throw new Error("Неизвестный тип контента.");
+  }
+  message($("#createContentMessage"),mode==="season"?"Сезон создан.":mode==="film"?"Фильм добавлен.":"Серия добавлена. Теперь загрузи видеофайл.",true);
+  await loadProjects();
+  if(mode==="season")$("#createContentPanel").classList.add("hidden");
+ }catch(err){message($("#createContentMessage"),err.message,false)}
+});
 $("#editProjectForm").addEventListener("submit",async e=>{
  e.preventDefault();const id=$("#editProjectId").value;
  try{
@@ -81,7 +126,7 @@ async function loadProjects(){
     return '<div style="padding:10px 0;border-top:1px solid #29313f"><div class="project-head"><div><b>'+esc(season.title)+'</b><div class="muted">Сезон '+season.season_number+'</div></div><button class="btn secondary" data-edit-season="'+season.id+'">Редактировать сезон</button></div>'+episodes+'<div class="actions"><button class="btn secondary" data-episode="'+season.id+'" data-next="'+((season.episodes||[]).length+1)+'">＋ Добавить серию</button></div></div>';
    }).join("");
    const addContentButton=isFilm?((p.seasons||[]).length?"":'<button class="btn secondary" data-film="'+p.id+'">＋ Добавить фильм</button>'):'<button class="btn secondary" data-season="'+p.id+'">＋ Добавить сезон</button>';
-   return '<article class="project"><div class="project-head"><div><div class="project-title">'+esc(p.title)+'</div><div class="muted">'+esc(p.project_type)+' · '+esc(p.age_rating)+' · '+(p.episode_count||0)+' опубликованных серий</div></div><span class="status">'+(p.is_published?"Опубликован":"Черновик")+'</span></div><div class="actions"><button class="btn secondary" data-publish="'+p.id+'" data-value="'+(!p.is_published)+'">'+(p.is_published?"Снять с публикации":"Опубликовать")+'</button> '+addContentButton+'<button class="btn secondary" data-archive="'+p.id+'">В архив</button></div>'+seasons+'</article>';
+   return '<article class="project"><div class="project-head"><div><div class="project-title">'+esc(p.title)+'</div><div class="muted">'+esc(p.project_type)+' · '+esc(p.age_rating)+' · '+(p.episode_count||0)+' опубликованных серий</div></div><span class="status">'+(p.is_published?"Опубликован":"Черновик")+'</span></div><div class="actions"><button class="btn secondary" data-edit-project="'+p.id+'">Редактировать проект</button><button class="btn secondary" data-publish="'+p.id+'" data-value="'+(!p.is_published)+'">'+(p.is_published?"Снять с публикации":"Опубликовать")+'</button> '+addContentButton+'<button class="btn secondary" data-archive="'+p.id+'">В архив</button></div>'+seasons+'</article>';
   }).join(""):'<p class="muted">Проектов пока нет. Создай первый в форме выше.</p>';
  }catch(e){$("#projectsList").innerHTML='<p class="err">'+esc(e.message)+'</p>'}
 }
@@ -221,24 +266,13 @@ $("#projectsList").addEventListener("click",async e=>{
    await api("./api/admin/projects/"+b.dataset.archive,{method:"PATCH",body:JSON.stringify({isArchived:true,isPublished:false})});
    await loadProjects();
   }else if(b.dataset.film){
-   const title=prompt("Название фильма:","Полная версия");if(!title)return;
-   const season=await api("./api/admin/projects/"+b.dataset.film+"/seasons",{method:"POST",body:JSON.stringify({seasonNumber:1,title:"Фильм"})});
-   const duration=prompt("Продолжительность в секундах (можно оставить пустым):","");
-   const embed=prompt("Ссылка на видео Kinescope (например, https://kinescope.io/ID или https://kinescope.io/embed/ID). Можно добавить позже:","");
-   await api("./api/admin/seasons/"+season.item.id+"/episodes",{method:"POST",body:JSON.stringify({episodeNumber:1,title,durationSeconds:duration||null,videoEmbedUrl:embed||null,isPublished:false})});
-   await loadProjects();
+   openContentEditor("film",b.dataset.film,null,1);
   }else if(b.dataset.season){
-   const number=Number(prompt("Номер сезона (например, 1):","1"));if(!Number.isInteger(number)||number<1)return;
-   const title=prompt("Название сезона:","Сезон "+number);if(!title)return;
-   await api("./api/admin/projects/"+b.dataset.season+"/seasons",{method:"POST",body:JSON.stringify({seasonNumber:number,title})});
-   await loadProjects();
+   const project=projectsCache.find(x=>x.id===b.dataset.season);
+   const next=project&&project.seasons&&project.seasons.length?Math.max(...project.seasons.map(x=>Number(x.season_number)||0))+1:1;
+   openContentEditor("season",b.dataset.season,null,next);
   }else if(b.dataset.episode){
-   const number=Number(b.dataset.next||1);
-   const title=prompt("Название серии:","Серия "+number);if(!title)return;
-   const duration=prompt("Продолжительность в секундах (можно оставить пустым):","");
-   const embed=prompt("Ссылка на видео Kinescope (например, https://kinescope.io/ID или https://kinescope.io/embed/ID). Можно добавить позже:","");
-   await api("./api/admin/seasons/"+b.dataset.episode+"/episodes",{method:"POST",body:JSON.stringify({episodeNumber:number,title,durationSeconds:duration||null,videoEmbedUrl:embed||null,isPublished:false})});
-   await loadProjects();
+   openContentEditor("episode",null,b.dataset.episode,Number(b.dataset.next||1));
   }else if(b.dataset.video){
    const value=prompt("Вставь ссылку на видео Kinescope (https://kinescope.io/ID или /embed/ID). Пустое поле удалит ссылку:",b.dataset.current||"");
    if(value===null)return;
