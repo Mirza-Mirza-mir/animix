@@ -1454,6 +1454,84 @@ app.post("/api/admin/news", requireAdmin, requireCsrf, async function (req, res,
     res.status(201).json({ item: result.rows[0] });
   } catch (error) { next(error); }
 });
+app.get("/api/admin/news", requireAdmin, requireRoles(["owner","admin","editor"]), async function (_req, res, next) {
+  try {
+    const result = await pool.query(
+      "SELECT id, title, body, image_url, is_published, published_at, created_at, updated_at " +
+      "FROM news ORDER BY created_at DESC LIMIT 100"
+    );
+    res.json({ items: result.rows });
+  } catch (error) { next(error); }
+});
+
+app.patch("/api/admin/news/:id", requireAdmin, requireRoles(["owner","admin","editor"]), requireCsrf, async function (req, res, next) {
+  const title = Object.prototype.hasOwnProperty.call(req.body || {}, "title")
+    ? cleanText(req.body.title, 180) : null;
+  const body = Object.prototype.hasOwnProperty.call(req.body || {}, "body")
+    ? cleanText(req.body.body, 10000) : null;
+  const imageUrlProvided = Object.prototype.hasOwnProperty.call(req.body || {}, "imageUrl");
+  const imageUrl = imageUrlProvided
+    ? (req.body.imageUrl ? safeUrl(req.body.imageUrl, false) : null) : null;
+  const publishProvided = Object.prototype.hasOwnProperty.call(req.body || {}, "isPublished");
+  const isPublished = publishProvided ? req.body.isPublished === true : null;
+
+  if (title !== null && !title) return sendError(res, 400, "Заголовок новости не может быть пустым.");
+  if (body !== null && !body) return sendError(res, 400, "Текст новости не может быть пустым.");
+  if (imageUrlProvided && req.body.imageUrl && !imageUrl) return sendError(res, 400, "Укажите корректную HTTPS-ссылку на изображение.");
+  if (publishProvided && typeof req.body.isPublished !== "boolean") return sendError(res, 400, "Некорректный статус публикации.");
+  if (title === null && body === null && !imageUrlProvided && !publishProvided) {
+    return sendError(res, 400, "Нет полей для изменения.");
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const previous = await client.query(
+      "SELECT id, title, body, image_url, is_published, published_at FROM news WHERE id = $1 FOR UPDATE",
+      [req.params.id]
+    );
+    if (!previous.rowCount) {
+      await client.query("ROLLBACK");
+      return sendError(res, 404, "Новость не найдена.");
+    }
+    const before = previous.rows[0];
+    const nextTitle = title === null ? before.title : title;
+    const nextBody = body === null ? before.body : body;
+    const nextImage = imageUrlProvided ? imageUrl : before.image_url;
+    const nextPublished = publishProvided ? isPublished : before.is_published;
+
+    const updated = await client.query(
+      "UPDATE news SET title = $1, body = $2, image_url = $3, is_published = $4, " +
+      "published_at = CASE WHEN $4 THEN COALESCE(published_at, NOW()) ELSE published_at END, updated_at = NOW() " +
+      "WHERE id = $5 RETURNING id, title, body, image_url, is_published, published_at, updated_at",
+      [nextTitle, nextBody, nextImage, nextPublished, req.params.id]
+    );
+
+    if (!before.is_published && !before.published_at && nextPublished) {
+      await client.query(
+        "INSERT INTO viewer_notifications (id, viewer_id, category, title, body, target_url) " +
+        "SELECT gen_random_uuid(), id, 'animix_news', 'Новости ANIMIX', $1, '/#home' " +
+        "FROM viewer_profiles WHERE status = 'active' AND COALESCE((notification_preferences->>'animix_news')::boolean, TRUE)",
+        [nextTitle]
+      );
+    }
+    await client.query(
+      "INSERT INTO admin_audit_log (id, admin_id, action, target_type, target_id, before_data, after_data, ip_address, user_agent) " +
+      "VALUES ($1,$2,'update_news','news',$3,$4::jsonb,$5::jsonb,$6,$7)",
+      [
+        crypto.randomUUID(), req.session.adminId, req.params.id,
+        JSON.stringify({ title: before.title, isPublished: before.is_published, imageUrl: before.image_url }),
+        JSON.stringify({ title: nextTitle, isPublished: nextPublished, imageUrl: nextImage }),
+        req.ip, cleanText(req.get("user-agent"), 500)
+      ]
+    );
+    await client.query("COMMIT");
+    res.json({ item: updated.rows[0] });
+  } catch (error) {
+    try { await client.query("ROLLBACK"); } catch { /* transaction may already be closed */ }
+    next(error);
+  } finally { client.release(); }
+});
 
 app.get("/api/admin/analytics/overview", requireAdmin, requireRoles(["owner","admin","analyst"]), async function (req, res, next) {
   const days = Math.min(90, Math.max(1, Number(req.query.days) || 7));
