@@ -74,7 +74,7 @@ CREATE INDEX IF NOT EXISTS viewer_notifications_unread_idx ON viewer_notificatio
 CREATE TABLE IF NOT EXISTS comments (
   id UUID PRIMARY KEY,
   project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
-  episode_id UUID REFERENCES episodes(id) ON DELETE SET NULL,
+  episode_id UUID REFERENCES episodes(id) ON DELETE CASCADE,
   viewer_id UUID REFERENCES viewer_profiles(id) ON DELETE SET NULL,
   parent_id UUID REFERENCES comments(id) ON DELETE CASCADE,
   body TEXT NOT NULL CHECK (char_length(body) BETWEEN 1 AND 3000),
