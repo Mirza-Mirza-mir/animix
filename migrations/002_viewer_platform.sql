@@ -26,13 +26,14 @@ ALTER TABLE episodes
   ADD COLUMN IF NOT EXISTS primary_language TEXT NOT NULL DEFAULT 'ru',
   ADD COLUMN IF NOT EXISTS provider_video_id TEXT,
   ADD COLUMN IF NOT EXISTS video_processing_status TEXT NOT NULL DEFAULT 'ready',
+  ADD COLUMN IF NOT EXISTS video_error_message TEXT,
   ADD COLUMN IF NOT EXISTS published_at TIMESTAMPTZ;
 
 DO $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'episodes_video_processing_status_check') THEN
     ALTER TABLE episodes ADD CONSTRAINT episodes_video_processing_status_check
-      CHECK (video_processing_status IN ('waiting','processing','ready','failed'));
+      CHECK (video_processing_status IN ('waiting','uploading','processing','ready','failed','suspended'));
   END IF;
 END $$;
 
