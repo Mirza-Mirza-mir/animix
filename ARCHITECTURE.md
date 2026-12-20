@@ -99,6 +99,7 @@ The repository now contains more than the original static preview. The following
 - Timeweb S3 image uploads for project posters, banners, episode thumbnails and news images, with server-side file-signature validation and media metadata records.
 - Visual admin forms for editing projects, seasons and episodes; creating seasons and episodes; and atomically creating the film section plus its main episode. Video URLs and subtitle language are entered through form fields rather than browser prompt dialogs.
 - News administration with list, edit, publish/unpublish and image replacement; newly published news creates in-app notifications according to each viewer's preferences.
+- Instant image previews in the admin editor for project posters, banners, episode thumbnails and news artwork.
 
 The code is syntactically checked, but database migrations, SQL queries, image uploads to a real bucket, browser player behavior, TUS upload, webhooks and concurrent traffic still need integration/runtime tests after the infrastructure exists. GitHub Pages remains a static preview and cannot run these backend features.
 
