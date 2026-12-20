@@ -94,6 +94,8 @@ const requiredServerFeatures = [
   "/api/admin/media/upload",
   "DeleteObjectCommand",
   "cleanupReplacedImage",
+  "app.get(\"/api/public/news\"",
+  "items.rowCount < total",
   "app.get(\"/api/admin/news\"",
   "app.patch(\"/api/admin/news/:id\"",
   "app.patch(\"/api/admin/projects/:id\", requireAdmin, requireRoles([\"owner\",\"admin\",\"editor\"])",
@@ -113,6 +115,10 @@ for (const feature of requiredServerFeatures) {
 const requiredFrontendFeatures = [
   "onKinescopeIframeAPIReady",
   "data-season-select",
+  "function newsPage()",
+  "function loadNewsArchive(reset,query)",
+  'id="newsArchiveSearchForm"',
+  'data-action="moreNews"',
   "autoNextNotice",
   "loadNotifications",
   "loadRemoteComments"
