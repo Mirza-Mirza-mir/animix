@@ -103,7 +103,7 @@ function validUuid(value) {
 function parseTusMetadata(header) {
   const result = {};
   for (const entry of String(header || "").split(",")) {
-    const parts = entry.trim().split(/\\s+/, 2);
+    const parts = entry.trim().split(/\s+/, 2);
     if (parts.length !== 2) continue;
     try {
       result[parts[0]] = Buffer.from(parts[1], "base64").toString("utf8");
@@ -938,7 +938,7 @@ app.post("/api/admin/episodes/:id/video-upload", requireAdmin, requireRoles(["ow
   const length = Number(req.get("Upload-Length"));
   if (!Number.isSafeInteger(length) || length <= 0) return sendError(res, 400, "Не удалось определить размер файла.");
   const metadata = parseTusMetadata(req.get("Upload-Metadata"));
-  const fileName = cleanText(metadata.filename, 240).replace(/[\\\\/]/g, "_").replace(/[\\u0000-\\u001f]/g, "").trim() || "video";
+  const fileName = cleanText(metadata.filename, 240).replaceAll("\\", "_").replaceAll("/", "_").trim() || "video";
   const fileType = cleanText(metadata.filetype, 120).toLowerCase();
   if (!/\\.(mp4|mov|m4v|mkv|webm|avi)$/i.test(fileName) && !fileType.startsWith("video/")) {
     return sendError(res, 415, "Выбери видеофайл (MP4, MOV, MKV, WebM или AVI).");
@@ -982,7 +982,7 @@ app.post("/api/admin/episodes/:id/video-upload", requireAdmin, requireRoles(["ow
     const endpoint = payload && payload.data && String(payload.data.endpoint || "");
     let endpointUrl;
     try { endpointUrl = new URL(endpoint); } catch { endpointUrl = null; }
-    if (!videoId || !endpointUrl || endpointUrl.protocol !== "https:" || !/(^|\\.)kinescope\\.io$/i.test(endpointUrl.hostname)) {
+    if (!videoId || !endpointUrl || endpointUrl.protocol !== "https:" || /(^|\.)kinescope\.io$/i.test(endpointUrl.hostname)) {
       console.error("Kinescope returned an invalid upload initialization payload.");
       return sendError(res, 502, "Kinescope вернул некорректную ссылку загрузки.");
     }
@@ -990,7 +990,7 @@ app.post("/api/admin/episodes/:id/video-upload", requireAdmin, requireRoles(["ow
     if (!embedUrl) return sendError(res, 502, "Не удалось сформировать ссылку видео.");
     await pool.query(
       "UPDATE episodes SET provider_video_id = $1, video_embed_url = $2, video_processing_status = 'uploading', " +
-      "video_error_message = NULL, is_published = FALSE, published_at = NULL, updated_at = NOW() WHERE id = $3",
+      "video_error_message = NULL, is_published = FALSE, updated_at = NOW() WHERE id = $3",
       [videoId, embedUrl, req.params.id]
     );
     res.set({
