@@ -90,6 +90,9 @@ The repository now contains more than the original static preview. The following
 - Comment threads and replies, guest submissions, comment reports and a moderation queue in the admin panel.
 - In-app notifications for premieres, followed-project episode releases, ANIMIX news and replies, with viewer-controlled category preferences.
 - Official Kinescope IFrame Player API integration, server-side playback heartbeats, progress storage and a qualified view after 30 seconds of observed playback.
+- Kinescope subtitle upload (SRT/VTT) from the admin panel, language metadata in the project API and remembered per-video subtitle selection in the player.
+- Multilingual audio through Kinescope multi-audio MKV uploads; the player exposes available audio tracks in its native controls.
+- Real season switcher and season-grouped episode list; visual editors for project, season and episode metadata.
 - Cancellable 10-second next-episode countdown.
 - Admin analytics API and dashboard for views, watch time, active viewers, top projects and moderation load.
 - Kinescope resumable TUS upload initialization from the admin panel. The browser sends the video file directly to Kinescope; the API token stays on the server. An authenticated webhook updates processing state.
@@ -99,7 +102,8 @@ The code is syntactically checked, but database migrations, SQL queries, browser
 ## Remaining production work
 
 - Complete the visual content editor: edit project metadata and media without prompt dialogs; upload posters, banners and thumbnails to Timeweb S3; manage seasons and episodes in forms.
-- Finish audio/subtitle management and connect available language tracks to the player. The base database tables are present; complete admin and viewer APIs/UI are still needed.
+- Add a dedicated visual workflow for building multi-audio MKV packages or importing audio tracks; the current workflow uses a multi-track MKV prepared with MKVToolNix and Kinescope's native player controls.
+- Add subtitle track management details such as setting a default language, reordering and automatic subtitle generation from ANIMIX; current implementation uploads and deletes SRT/VTT and relies on Kinescope for language selection.
 - Add admin account/role management, two-step administrator authentication and recovery workflows.
 - Add abuse prevention beyond request rate limits: moderation tools, retention rules, comment/report quotas and audit review.
 - Decide whether notification delivery is in-app only at launch or also browser push; push delivery is not implemented yet.
