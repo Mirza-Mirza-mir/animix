@@ -24,6 +24,8 @@
 <section class="panel"><div class="project-head"><div><h2 class="section-title">Аналитика ANIMIX</h2><p class="muted">Просмотры учитываются после 30 секунд фактического воспроизведения.</p></div><select id="analyticsPeriod" class="field" style="width:auto"><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select></div><div id="analyticsTotals" class="analytics-grid"><div class="muted">Загрузка аналитики…</div></div><div class="analytics-columns"><div><h3>Просмотры по дням</h3><div id="analyticsChart" class="analytics-chart"></div></div><div><h3>Популярные проекты</h3><div id="analyticsTop" class="analytics-top"></div></div></div></section>
 <section class="panel"><div class="project-head"><div><h2 class="section-title">Модерация</h2><p class="muted">Комментарии, ожидающие проверки, и жалобы зрителей.</p></div><button id="refreshModeration" class="btn secondary">Обновить</button></div><div id="moderationList"><p class="muted">Очередь загружается…</p></div></section>
 <section class="panel"><h2 class="section-title">Добавить новость</h2><form id="newsForm"><input type="hidden" id="newsImageId"><label for="newsTitle">Заголовок</label><input id="newsTitle" class="field" required><label for="newsBody">Текст</label><textarea id="newsBody" class="field" rows="3" required></textarea><label for="newsImageUrl">Изображение новости (HTTPS-ссылка или загрузка)</label><div class="media-upload-row"><input id="newsImageUrl" class="field" type="url" placeholder="https://..."><button id="uploadNewsImage" class="btn secondary" type="button" data-image-upload="news_image" disabled>Загрузить изображение</button></div><label><input type="checkbox" id="newsPublish"> Опубликовать сразу</label><button class="btn" type="submit">Сохранить новость</button><div id="newsMessage" class="muted"></div></form></section>
+<section class="panel hidden" id="editNewsPanel"><div class="project-head"><div><h2 class="section-title">Редактировать новость</h2><p class="muted">Изменения попадут в новостную ленту ANIMIX.</p></div><button id="cancelEditNews" class="btn secondary" type="button">Закрыть</button></div><form id="editNewsForm"><input type="hidden" id="editNewsId"><input type="hidden" id="editNewsImageId"><label for="editNewsTitle">Заголовок</label><input id="editNewsTitle" class="field" maxlength="180" required><label for="editNewsBody">Текст</label><textarea id="editNewsBody" class="field" rows="5" maxlength="10000" required></textarea><label for="editNewsImageUrl">Изображение новости</label><div class="media-upload-row"><input id="editNewsImageUrl" class="field" type="url" placeholder="https://..."><button class="btn secondary" type="button" data-image-upload="news_image" data-image-id-field="editNewsImageId" data-image-url-field="editNewsImageUrl">Загрузить изображение</button></div><label><input type="checkbox" id="editNewsPublished"> Опубликована</label><button class="btn" type="submit">Сохранить изменения</button><div id="editNewsMessage" class="muted" aria-live="polite"></div></form></section>
+<section class="panel"><div class="project-head"><div><h2 class="section-title">Управление новостями</h2><p class="muted">Редактирование, публикация и снятие с публикации.</p></div><button id="refreshNews" class="btn secondary" type="button">Обновить</button></div><div id="newsList"><p class="muted">Загрузка новостей…</p></div></section>
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/lib.es5/browser/index.min.js" defer></script>
@@ -37,7 +39,7 @@ async function api(url,options){options=options||{};const opts={...options,heade
 async function getCsrf(){const d=await api("./api/csrf");csrfToken=d.csrfToken}
 function message(el,text,good){el.textContent=text;el.className=good?"ok":"err"}
 let projectStatusPoller=null,analyticsPoller=null;
-function showDashboard(email){$("#loginPanel").classList.add("hidden");$("#dashboard").classList.remove("hidden");$("#dashboard").dataset.email=email;loadProjects();loadModeration();loadAnalytics();if(!projectStatusPoller)projectStatusPoller=setInterval(()=>{if(!document.hidden&&!$("#dashboard").classList.contains("hidden"))loadProjects()},15000);if(!analyticsPoller)analyticsPoller=setInterval(()=>{if(!document.hidden&&!$("#dashboard").classList.contains("hidden"))loadAnalytics()},30000)}
+function showDashboard(email){$("#loginPanel").classList.add("hidden");$("#dashboard").classList.remove("hidden");$("#dashboard").dataset.email=email;loadProjects();loadNews();loadModeration();loadAnalytics();if(!projectStatusPoller)projectStatusPoller=setInterval(()=>{if(!document.hidden&&!$("#dashboard").classList.contains("hidden"))loadProjects()},15000);if(!analyticsPoller)analyticsPoller=setInterval(()=>{if(!document.hidden&&!$("#dashboard").classList.contains("hidden"))loadAnalytics()},30000)}
 function showLogin(){$("#dashboard").classList.add("hidden");$("#loginPanel").classList.remove("hidden")}
 async function checkSession(){try{await getCsrf();const d=await api("./api/admin/me");showDashboard(d.email)}catch(e){if(location.hostname.endsWith("github.io"))message($("#loginMessage"),"Backend ещё не подключён. После размещения API на сервере Timeweb здесь появится вход.");else message($("#loginMessage"),e.message)}}
 $("#login").addEventListener("click",async()=>{message($("#loginMessage"),"Проверяю данные…",true);try{const d=await api("./api/admin/login",{method:"POST",body:JSON.stringify({email:$("#email").value,password:$("#password").value})});csrfToken=d.csrfToken;showDashboard(d.email)}catch(e){message($("#loginMessage"),e.message,false)}});
@@ -193,7 +195,7 @@ async function uploadMediaImage(file,targetType,targetId,inputId){
   if(!response.ok)throw new Error(data.error||("Ошибка "+response.status));
   const field=$("#"+inputId);if(field)field.value=data.item.url;
   setVideoUploadStatus("Изображение загружено и привязано к проекту или серии.");
-  await loadProjects();
+  await Promise.all([loadProjects(),loadNews()]);
  }catch(err){setVideoUploadStatus("Не удалось загрузить изображение: "+(err.message||"ошибка"))}
 }
 $("#imageFileInput").addEventListener("change",e=>{
@@ -208,7 +210,9 @@ document.addEventListener("click",e=>{
  }else if(button.dataset.imageUpload==="episode_thumbnail"){
   selectedImageTargetId=$("#editEpisodeId").value;selectedImageInputId="editEpisodeThumbnail";
  }else if(button.dataset.imageUpload==="news_image"){
-  selectedImageTargetId=$("#newsImageId").value;selectedImageInputId="newsImageUrl";
+  const idField=button.dataset.imageIdField||"newsImageId";
+  selectedImageTargetId=$("#"+idField).value;
+  selectedImageInputId=button.dataset.imageUrlField||"newsImageUrl";
  }else return;
  selectedImageTargetType=button.dataset.imageUpload;
  if(!selectedImageTargetId){alert("Сначала сохрани материал, затем загружай изображение.");return}
@@ -353,8 +357,61 @@ $("#newsForm").addEventListener("submit",async e=>{
   $("#newsImageId").value=created.item.id;
   $("#newsImageUrl").value=imageUrl;
   $("#uploadNewsImage").disabled=false;
-  message($("#newsMessage"),"Новость сохранена. Теперь можно добавить к ней изображение.",true);
+  message($("#newsMessage"),"Новость сохранена. Теперь можно добавить изображение или отредактировать запись в списке ниже.",true);
+  await loadNews();
  }catch(err){message($("#newsMessage"),err.message,false)}
+});
+$("#cancelEditNews").addEventListener("click",()=>$("#editNewsPanel").classList.add("hidden"));
+function openNewsEditor(item){
+ if(!item)return;
+ $("#editNewsId").value=item.id;
+ $("#editNewsImageId").value=item.id;
+ $("#editNewsTitle").value=item.title||"";
+ $("#editNewsBody").value=item.body||"";
+ $("#editNewsImageUrl").value=item.image_url||"";
+ $("#editNewsPublished").checked=!!item.is_published;
+ $("#editNewsMessage").textContent="";
+ $("#editNewsPanel").classList.remove("hidden");
+ $("#editNewsPanel").scrollIntoView({behavior:"smooth",block:"start"});
+}
+$("#editNewsForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const id=$("#editNewsId").value;
+ try{
+  await api("./api/admin/news/"+encodeURIComponent(id),{method:"PATCH",body:JSON.stringify({
+   title:$("#editNewsTitle").value,body:$("#editNewsBody").value,
+   imageUrl:$("#editNewsImageUrl").value.trim()||null,
+   isPublished:$("#editNewsPublished").checked
+  })});
+  message($("#editNewsMessage"),"Новость сохранена.",true);
+  await loadNews();
+  $("#editNewsPanel").classList.add("hidden");
+ }catch(err){message($("#editNewsMessage"),err.message,false)}
+});
+async function loadNews(){
+ try{
+  const d=await api("./api/admin/news");
+  const items=d.items||[];
+  $("#newsList").innerHTML=items.length?items.map(item=>
+   '<article class="project"><div class="project-head"><div><div class="project-title">'+esc(item.title)+'</div><div class="muted">'+(item.is_published?"Опубликована":"Черновик")+' · '+new Date(item.created_at).toLocaleString("ru-RU")+'</div></div><span class="status">'+(item.is_published?"В ленте":"Скрыта")+'</span></div>'+
+   (item.image_url?'<img src="'+esc(item.image_url)+'" alt="" loading="lazy" style="display:block;max-width:180px;max-height:110px;object-fit:cover;border-radius:10px;margin:10px 0">':'')+
+   '<p>'+esc(item.body||"")+'</p><div class="actions"><button class="btn secondary" data-edit-news="'+item.id+'">Редактировать</button><button class="btn secondary" data-toggle-news="'+item.id+'" data-published="'+(!item.is_published)+'">'+(item.is_published?"Снять с публикации":"Опубликовать")+'</button></div></article>'
+  ).join(""):'<p class="muted">Новостей пока нет.</p>';
+ }catch(err){$("#newsList").innerHTML='<p class="err">'+esc(err.message)+'</p>'}
+}
+$("#refreshNews").addEventListener("click",loadNews);
+$("#newsList").addEventListener("click",async e=>{
+ const button=e.target.closest("button");if(!button)return;
+ try{
+  if(button.dataset.editNews){
+   const data=await api("./api/admin/news");
+   const item=(data.items||[]).find(x=>x.id===button.dataset.editNews);
+   if(item)openNewsEditor(item);
+  }else if(button.dataset.toggleNews){
+   await api("./api/admin/news/"+encodeURIComponent(button.dataset.toggleNews),{method:"PATCH",body:JSON.stringify({isPublished:button.dataset.published==="true"})});
+   await loadNews();
+  }
+ }catch(err){alert(err.message)}
 });
 checkSession();
 })();
