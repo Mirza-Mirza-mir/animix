@@ -161,7 +161,7 @@ async function createKinescopePlayer(){
  if(state.page!=="watch"||state.id!==p.id||state.eid!==episode.id)return;
  const mount=$("#kinescopePlayer");if(!mount)return;
  try{
-  activePlayer=await kinescopeFactory.create("kinescopePlayer",{url:normalizeKinescopeVideoUrl(episode.embedUrl),size:{width:"100%",height:"100%"},behavior:{preload:false},playsInline:true,ui:{language:"ru"}});
+  activePlayer=await kinescopeFactory.create("kinescopePlayer",{url:normalizeKinescopeVideoUrl(episode.embedUrl),size:{width:"100%",height:"100%"},behavior:{preload:false,textTrack:true,localStorage:{time:true,textTrack:"item"}},playsInline:true,ui:{language:"ru"}});
   activePlayerKey=key;
   activePlayer.on(activePlayer.Events.Playing,async()=>{playbackIsPlaying=true;if(!playbackSessionId)await startPlaybackSession();if(playbackSessionId)startPlaybackHeartbeat()});
   activePlayer.on(activePlayer.Events.Pause,()=>{playbackIsPlaying=false;pausePlaybackHeartbeat()});
