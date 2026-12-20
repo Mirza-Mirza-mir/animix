@@ -152,7 +152,7 @@ async function runMigrations() {
   );
 
   const files = fs.readdirSync(migrationsDir)
-    .filter(function (name) { return /^\\d+_[a-z0-9_-]+\\.sql$/i.test(name); })
+    .filter(function (name) { return /^\d+_[a-z0-9_-]+\.sql$/i.test(name); })
     .sort();
 
   const client = await pool.connect();
