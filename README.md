@@ -40,7 +40,9 @@ Admin write routes require a logged-in administrator and session-bound CSRF toke
 After deployment, open /admin.html. It allows the administrator to create project drafts, add seasons and episodes, attach Kinescope embed links, publish/unpublish projects and episodes, archive projects and add news.
 
 ## Database
-Schema is in schema.sql and is applied at startup. The first admin account is created only if no admin exists, using ADMIN_EMAIL and ADMIN_PASSWORD environment variables. Use a unique password of at least 14 characters and never commit real secrets.
+The current prototype schema is in schema.sql. The first admin account is created only if no admin exists, using ADMIN_EMAIL and ADMIN_PASSWORD environment variables. Use a unique password of at least 14 characters and never commit real secrets.
+
+Before production, schema changes will be managed through versioned migrations. The current schema is an initial catalogue/admin foundation, not the final product schema.
 
 ## Environment variables
 Set these in the hosting platform, not in Git:
@@ -55,13 +57,20 @@ Set these in the hosting platform, not in Git:
 
 See .env.example for the format. Never upload real secrets to GitHub.
 
-## Deployment layout
-- Timeweb Cloud App Platform: Node.js app and API.
-- Timeweb Cloud Managed PostgreSQL: catalog and account metadata.
-- Kinescope: planned video upload, processing and playback.
-- Timeweb S3: optional posters and static media. S3 is not intended to replace Kinescope for streaming full video episodes.
+## Production infrastructure
+The selected target is a Russian production stack:
+- Timeweb Cloud App Platform for the Node.js backend and PWA.
+- Timeweb Cloud Managed PostgreSQL with a replica and automated backups.
+- Two identical backend app instances behind a Timeweb Cloud load balancer for production availability.
+- Timeweb S3 for posters, banners, thumbnails and static uploads.
+- Timeweb CDN for static assets.
+- Kinescope for video storage, transcoding, adaptive streaming and playback.
+- An independent encrypted backup copy in a separate Russian S3 provider.
+- Monitoring and notifications for service outages.
 
-Connect this GitHub repository to App Platform. Configure PostgreSQL and the environment variables before deployment. The frontend and admin are served from the same origin after deployment.
+The detailed decision, reliability requirements, product gaps and official service references are documented in [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ## Important status
-The GitHub Pages link is still a static preview. The API/admin become functional only after the Node.js app and PostgreSQL are provisioned and deployed. Hosting/database services have not been created or paid for yet. The initial prototype uses local sample data until the API returns published database records.
+The GitHub Pages link is a static preview only. The API/admin become functional after the Node.js app and PostgreSQL are provisioned and deployed. Hosting/database services have not been created or paid for. The prototype uses local sample data until the API returns published database records.
+
+No paid infrastructure is to be activated without the owner's explicit approval.
