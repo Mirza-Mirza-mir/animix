@@ -60,6 +60,13 @@ const loginLimiter = rateLimit({
   legacyHeaders: false,
   message: { error: "Слишком много попыток входа. Попробуйте позже." }
 });
+const engagementLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 40,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Слишком много действий. Попробуйте позже." }
+});
 
 function sendError(res, status, message) {
   return res.status(status).json({ error: message });
@@ -89,6 +96,9 @@ function parseGenres(value) {
 }
 function validProjectType(type) {
   return ["vertical_series", "horizontal_series", "feature_film", "short_film"].includes(type);
+}
+function validUuid(value) {
+  return typeof value === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
 }
 function requireAdmin(req, res, next) {
   if (!req.session || !req.session.adminId) return sendError(res, 401, "Требуется вход администратора.");
@@ -237,6 +247,348 @@ app.get("/api/public/news", async function (_req, res, next) {
   try {
     const result = await pool.query("SELECT id, title, body, image_url, published_at FROM news WHERE is_published = TRUE ORDER BY published_at DESC LIMIT 20");
     res.json({ items: result.rows });
+  } catch (error) { next(error); }
+});
+
+// Public viewer identity is device-scoped; account registration is optional.
+app.post("/api/public/viewers", engagementLimiter, async function (req, res, next) {
+  try {
+    const viewerId = cleanText(req.body && req.body.viewerId, 50).toLowerCase();
+    const displayName = cleanText(req.body && req.body.displayName, 40);
+    if (!validUuid(viewerId)) return sendError(res, 400, "Некорректный идентификатор зрителя.");
+    const result = await pool.query(
+      "INSERT INTO viewer_profiles (id, display_name) VALUES ($1,$2) " +
+      "ON CONFLICT (id) DO UPDATE SET last_seen_at = NOW(), " +
+      "display_name = CASE WHEN $3 <> '' THEN $3 ELSE viewer_profiles.display_name END " +
+      "WHERE viewer_profiles.status = 'active' RETURNING id, display_name, status",
+      [viewerId, displayName || "Зритель", displayName]
+    );
+    if (!result.rowCount) return sendError(res, 403, "Этот профиль зрителя недоступен.");
+    res.json({ viewer: result.rows[0] });
+  } catch (error) { next(error); }
+});
+
+app.get("/api/public/projects/:slug/stats", async function (req, res, next) {
+  try {
+    const project = await pool.query(
+      "SELECT id FROM projects WHERE slug = $1 AND is_published = TRUE AND is_archived = FALSE",
+      [req.params.slug]
+    );
+    if (!project.rowCount) return sendError(res, 404, "Проект не найден.");
+    const viewerId = validUuid(req.query.viewerId) ? req.query.viewerId : null;
+    const result = await pool.query(
+      "SELECT " +
+      "(SELECT COUNT(*)::int FROM viewer_project_reactions WHERE project_id = $1 AND reaction = 'like') AS likes, " +
+      "(SELECT COUNT(*)::int FROM comments WHERE project_id = $1 AND moderation_status = 'published') AS comments, " +
+      "CASE WHEN $2::uuid IS NULL THEN NULL ELSE (SELECT reaction FROM viewer_project_reactions WHERE project_id = $1 AND viewer_id = $2) END AS viewer_reaction",
+      [project.rows[0].id, viewerId]
+    );
+    res.json(result.rows[0]);
+  } catch (error) { next(error); }
+});
+
+app.put("/api/public/projects/:slug/reaction", engagementLimiter, async function (req, res, next) {
+  const viewerId = cleanText(req.body && req.body.viewerId, 50).toLowerCase();
+  const reaction = cleanText(req.body && req.body.reaction, 10);
+  if (!validUuid(viewerId)) return sendError(res, 400, "Сначала создайте профиль зрителя.");
+  if (!["like","dislike","none"].includes(reaction)) return sendError(res, 400, "Недопустимая реакция.");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const viewer = await client.query(
+      "SELECT id FROM viewer_profiles WHERE id = $1 AND status = 'active' FOR UPDATE",
+      [viewerId]
+    );
+    if (!viewer.rowCount) { await client.query("ROLLBACK"); return sendError(res, 403, "Профиль зрителя недоступен."); }
+    const project = await client.query(
+      "SELECT id FROM projects WHERE slug = $1 AND is_published = TRUE AND is_archived = FALSE FOR UPDATE",
+      [req.params.slug]
+    );
+    if (!project.rowCount) { await client.query("ROLLBACK"); return sendError(res, 404, "Проект не найден."); }
+    const projectId = project.rows[0].id;
+    const previous = await client.query(
+      "SELECT reaction FROM viewer_project_reactions WHERE viewer_id = $1 AND project_id = $2",
+      [viewerId, projectId]
+    );
+    const oldLike = previous.rowCount && previous.rows[0].reaction === "like";
+    if (reaction === "none") {
+      await client.query("DELETE FROM viewer_project_reactions WHERE viewer_id = $1 AND project_id = $2", [viewerId, projectId]);
+    } else {
+      await client.query(
+        "INSERT INTO viewer_project_reactions (viewer_id, project_id, reaction) VALUES ($1,$2,$3) " +
+        "ON CONFLICT (viewer_id, project_id) DO UPDATE SET reaction = EXCLUDED.reaction, updated_at = NOW()",
+        [viewerId, projectId, reaction]
+      );
+    }
+    const newLike = reaction === "like";
+    const delta = Number(newLike) - Number(oldLike);
+    if (delta !== 0) {
+      await client.query(
+        "INSERT INTO project_daily_stats (project_id, stat_date, likes) VALUES ($1,CURRENT_DATE,$2) " +
+        "ON CONFLICT (project_id, stat_date) DO UPDATE SET likes = GREATEST(0, project_daily_stats.likes + EXCLUDED.likes)",
+        [projectId, delta]
+      );
+    }
+    const count = await client.query(
+      "SELECT COUNT(*)::int AS likes FROM viewer_project_reactions WHERE project_id = $1 AND reaction = 'like'",
+      [projectId]
+    );
+    await client.query("COMMIT");
+    res.json({ reaction, likes: count.rows[0].likes });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    next(error);
+  } finally { client.release(); }
+});
+
+app.get("/api/public/projects/:slug/comments", async function (req, res, next) {
+  try {
+    const project = await pool.query(
+      "SELECT id FROM projects WHERE slug = $1 AND is_published = TRUE AND is_archived = FALSE",
+      [req.params.slug]
+    );
+    if (!project.rowCount) return sendError(res, 404, "Проект не найден.");
+    const projectId = project.rows[0].id;
+    const viewerId = validUuid(req.query.viewerId) ? req.query.viewerId : null;
+    const episodeId = validUuid(req.query.episodeId) ? req.query.episodeId : null;
+    const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 20));
+    const offset = Math.max(0, Math.min(10000, Number(req.query.offset) || 0));
+    const top = await pool.query(
+      "SELECT c.id, c.body, c.episode_id, c.created_at, COALESCE(v.display_name,'Гость') AS author, " +
+      "(SELECT COUNT(*)::int FROM viewer_comment_reactions r WHERE r.comment_id = c.id AND r.reaction = 'like') AS likes, " +
+      "CASE WHEN $2::uuid IS NULL THEN FALSE ELSE EXISTS (SELECT 1 FROM viewer_comment_reactions r WHERE r.comment_id = c.id AND r.viewer_id = $2 AND r.reaction = 'like') END AS liked_by_viewer, " +
+      "(SELECT COUNT(*)::int FROM comments child WHERE child.parent_id = c.id AND child.moderation_status = 'published') AS reply_count " +
+      "FROM comments c LEFT JOIN viewer_profiles v ON v.id = c.viewer_id " +
+      "WHERE c.project_id = $1 AND c.parent_id IS NULL AND c.moderation_status = 'published' " +
+      "AND ($5::uuid IS NULL OR c.episode_id = $5) " +
+      "ORDER BY c.created_at DESC LIMIT $3 OFFSET $4",
+      [projectId, viewerId, limit, offset, episodeId]
+    );
+    const ids = top.rows.map(function (row) { return row.id; });
+    let replies = [];
+    if (ids.length) {
+      const result = await pool.query(
+        "SELECT c.id, c.parent_id, c.body, c.episode_id, c.created_at, COALESCE(v.display_name,'Гость') AS author, " +
+        "(SELECT COUNT(*)::int FROM viewer_comment_reactions r WHERE r.comment_id = c.id AND r.reaction = 'like') AS likes, " +
+        "CASE WHEN $2::uuid IS NULL THEN FALSE ELSE EXISTS (SELECT 1 FROM viewer_comment_reactions r WHERE r.comment_id = c.id AND r.viewer_id = $2 AND r.reaction = 'like') END AS liked_by_viewer " +
+        "FROM comments c LEFT JOIN viewer_profiles v ON v.id = c.viewer_id " +
+        "WHERE c.parent_id = ANY($1::uuid[]) AND c.moderation_status = 'published' ORDER BY c.created_at ASC",
+        [ids, viewerId]
+      );
+      replies = result.rows;
+    }
+    const byParent = new Map();
+    for (const reply of replies) {
+      if (!byParent.has(reply.parent_id)) byParent.set(reply.parent_id, []);
+      byParent.get(reply.parent_id).push(reply);
+    }
+    const items = top.rows.map(function (row) {
+      return Object.assign({}, row, { replies: byParent.get(row.id) || [] });
+    });
+    res.json({ items, hasMore: top.rowCount === limit, limit, offset });
+  } catch (error) { next(error); }
+});
+
+app.post("/api/public/projects/:slug/comments", engagementLimiter, async function (req, res, next) {
+  const viewerId = cleanText(req.body && req.body.viewerId, 50).toLowerCase();
+  const body = cleanText(req.body && req.body.body, 3000);
+  const episodeId = req.body && req.body.episodeId ? cleanText(req.body.episodeId, 50).toLowerCase() : null;
+  const parentId = req.body && req.body.parentId ? cleanText(req.body.parentId, 50).toLowerCase() : null;
+  if (!validUuid(viewerId)) return sendError(res, 400, "Сначала создайте профиль зрителя.");
+  if (!body) return sendError(res, 400, "Комментарий не может быть пустым.");
+  if ((episodeId && !validUuid(episodeId)) || (parentId && !validUuid(parentId))) return sendError(res, 400, "Некорректная ссылка на серию или комментарий.");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const viewer = await client.query(
+      "SELECT id FROM viewer_profiles WHERE id = $1 AND status = 'active' FOR UPDATE",
+      [viewerId]
+    );
+    if (!viewer.rowCount) { await client.query("ROLLBACK"); return sendError(res, 403, "Профиль зрителя недоступен."); }
+    const project = await client.query(
+      "SELECT id FROM projects WHERE slug = $1 AND is_published = TRUE AND is_archived = FALSE",
+      [req.params.slug]
+    );
+    if (!project.rowCount) { await client.query("ROLLBACK"); return sendError(res, 404, "Проект не найден."); }
+    const projectId = project.rows[0].id;
+    if (parentId) {
+      const parent = await client.query(
+        "SELECT id FROM comments WHERE id = $1 AND project_id = $2 AND episode_id IS NOT DISTINCT FROM $3::uuid AND moderation_status = 'published'",
+        [parentId, projectId, episodeId]
+      );
+      if (!parent.rowCount) { await client.query("ROLLBACK"); return sendError(res, 404, "Комментарий для ответа не найден."); }
+    }
+    const flagged = /(https?:\\/\\/|www\\.)/i.test(body) || /(.)\\1{9,}/u.test(body);
+    const status = flagged ? "pending" : "published";
+    const result = await client.query(
+      "INSERT INTO comments (id, project_id, episode_id, viewer_id, parent_id, body, moderation_status) " +
+      "VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, project_id, episode_id, body, moderation_status, created_at",
+      [crypto.randomUUID(), projectId, episodeId, viewerId, parentId, body, status]
+    );
+    if (status === "published") {
+      await client.query(
+        "INSERT INTO project_daily_stats (project_id, stat_date, comments) VALUES ($1,CURRENT_DATE,1) " +
+        "ON CONFLICT (project_id, stat_date) DO UPDATE SET comments = project_daily_stats.comments + 1",
+        [projectId]
+      );
+      if (parentId) {
+        const parentOwner = await client.query("SELECT viewer_id FROM comments WHERE id = $1", [parentId]);
+        const targetViewer = parentOwner.rows[0] && parentOwner.rows[0].viewer_id;
+        if (targetViewer && targetViewer !== viewerId) {
+          await client.query(
+            "INSERT INTO viewer_notifications (id, viewer_id, category, title, body, target_url) " +
+            "VALUES ($1,$2,'comment_replies','Новый ответ на комментарий',$3,$4)",
+            [crypto.randomUUID(), targetViewer, body.slice(0, 180), "/#details/" + req.params.slug]
+          );
+        }
+      }
+    }
+    await client.query("COMMIT");
+    res.status(201).json({ item: result.rows[0], message: status === "published" ? "Комментарий опубликован." : "Комментарий отправлен на проверку." });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    if (error.code === "23503" || error.code === "23514") return sendError(res, 400, "Проверьте выбранную серию и комментарий.");
+    next(error);
+  } finally { client.release(); }
+});
+
+app.post("/api/public/comments/:id/reports", engagementLimiter, async function (req, res, next) {
+  const viewerId = cleanText(req.body && req.body.viewerId, 50).toLowerCase();
+  const reason = cleanText(req.body && req.body.reason, 500);
+  if (!validUuid(viewerId)) return sendError(res, 400, "Сначала создайте профиль зрителя.");
+  if (reason.length < 3) return sendError(res, 400, "Укажите причину жалобы.");
+  try {
+    const viewer = await pool.query("SELECT id FROM viewer_profiles WHERE id = $1 AND status = 'active'", [viewerId]);
+    if (!viewer.rowCount) return sendError(res, 403, "Профиль зрителя недоступен.");
+    const result = await pool.query(
+      "INSERT INTO comment_reports (id, comment_id, viewer_id, reason) VALUES ($1,$2,$3,$4) " +
+      "ON CONFLICT (comment_id, viewer_id) DO NOTHING RETURNING id",
+      [crypto.randomUUID(), req.params.id, viewerId, reason]
+    );
+    if (!result.rowCount) return sendError(res, 409, "Ты уже отправлял жалобу на этот комментарий.");
+    res.status(201).json({ ok: true });
+  } catch (error) {
+    if (error.code === "23503") return sendError(res, 404, "Комментарий не найден.");
+    next(error);
+  }
+});
+
+app.post("/api/public/watch-sessions", engagementLimiter, async function (req, res, next) {
+  const viewerId = cleanText(req.body && req.body.viewerId, 50).toLowerCase();
+  const episodeId = cleanText(req.body && req.body.episodeId, 50).toLowerCase();
+  if (!validUuid(viewerId) || !validUuid(episodeId)) return sendError(res, 400, "Некорректный зритель или серия.");
+  try {
+    const viewer = await pool.query("SELECT id FROM viewer_profiles WHERE id = $1 AND status = 'active'", [viewerId]);
+    if (!viewer.rowCount) return sendError(res, 403, "Профиль зрителя недоступен.");
+    const episode = await pool.query(
+      "SELECT e.id FROM episodes e JOIN seasons s ON s.id = e.season_id JOIN projects p ON p.id = s.project_id " +
+      "WHERE e.id = $1 AND e.is_published = TRUE AND p.is_published = TRUE AND p.is_archived = FALSE",
+      [episodeId]
+    );
+    if (!episode.rowCount) return sendError(res, 404, "Опубликованная серия не найдена.");
+    const sessionId = crypto.randomUUID();
+    await pool.query(
+      "INSERT INTO watch_sessions (id, viewer_id, episode_id) VALUES ($1,$2,$3)",
+      [sessionId, viewerId, episodeId]
+    );
+    res.status(201).json({ sessionId });
+  } catch (error) { next(error); }
+});
+
+app.post("/api/public/watch-sessions/:id/heartbeat", async function (req, res, next) {
+  const viewerId = cleanText(req.body && req.body.viewerId, 50).toLowerCase();
+  const positionSeconds = Number(req.body && req.body.positionSeconds);
+  if (!validUuid(viewerId) || !Number.isInteger(positionSeconds) || positionSeconds < 0 || positionSeconds > 86400) {
+    return sendError(res, 400, "Некорректные данные просмотра.");
+  }
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const updated = await client.query(
+      "WITH prior AS (" +
+      " SELECT ws.id, ws.viewer_id, ws.episode_id, ws.watched_seconds, e.duration_seconds, " +
+      " CASE WHEN NOW() - ws.last_heartbeat_at <= INTERVAL '60 seconds' " +
+      " THEN LEAST(30,GREATEST(0,FLOOR(EXTRACT(EPOCH FROM (NOW() - ws.last_heartbeat_at)))::int)) ELSE 0 END AS delta " +
+      " FROM watch_sessions ws JOIN episodes e ON e.id = ws.episode_id " +
+      " WHERE ws.id = $1 AND ws.viewer_id = $2 AND ws.finished_at IS NULL FOR UPDATE OF ws" +
+      "), changed AS (" +
+      " UPDATE watch_sessions ws SET watched_seconds = prior.watched_seconds + prior.delta, " +
+      " last_position_seconds = LEAST($3, COALESCE(prior.duration_seconds,$3)), last_heartbeat_at = NOW(), " +
+      " qualified_at = CASE WHEN prior.watched_seconds + prior.delta >= 30 THEN COALESCE(ws.qualified_at,NOW()) ELSE ws.qualified_at END " +
+      " FROM prior WHERE ws.id = prior.id " +
+      " RETURNING ws.id, ws.viewer_id, ws.episode_id, ws.watched_seconds, ws.last_position_seconds, ws.qualified_at, prior.delta, prior.duration_seconds" +
+      ") SELECT * FROM changed",
+      [req.params.id, viewerId, positionSeconds]
+    );
+    if (!updated.rowCount) { await client.query("ROLLBACK"); return sendError(res, 404, "Сеанс просмотра не найден или уже завершён."); }
+    const sessionRow = updated.rows[0];
+    const projectResult = await client.query(
+      "SELECT s.project_id FROM episodes e JOIN seasons s ON s.id = e.season_id WHERE e.id = $1",
+      [sessionRow.episode_id]
+    );
+    const projectId = projectResult.rows[0].project_id;
+    const duration = sessionRow.duration_seconds;
+    const completed = duration !== null && sessionRow.last_position_seconds >= Math.max(0, duration - 3);
+    await client.query(
+      "INSERT INTO watch_progress (viewer_id, episode_id, position_seconds, duration_seconds, completed_at) " +
+      "VALUES ($1,$2,$3,$4,CASE WHEN $5 THEN NOW() ELSE NULL END) " +
+      "ON CONFLICT (viewer_id, episode_id) DO UPDATE SET position_seconds = EXCLUDED.position_seconds, " +
+      "duration_seconds = EXCLUDED.duration_seconds, updated_at = NOW(), " +
+      "completed_at = CASE WHEN EXCLUDED.completed_at IS NOT NULL THEN COALESCE(watch_progress.completed_at,EXCLUDED.completed_at) ELSE watch_progress.completed_at END",
+      [viewerId, sessionRow.episode_id, sessionRow.last_position_seconds, duration, completed]
+    );
+    let newQualifiedView = false;
+    if (sessionRow.qualified_at) {
+      const view = await client.query(
+        "INSERT INTO episode_views (id, episode_id, viewer_id, watch_session_id, watched_seconds) " +
+        "VALUES ($1,$2,$3,$4,$5) ON CONFLICT (episode_id, viewer_id, view_date) DO NOTHING RETURNING id",
+        [crypto.randomUUID(), sessionRow.episode_id, viewerId, sessionRow.id, sessionRow.watched_seconds]
+      );
+      newQualifiedView = view.rowCount > 0;
+    }
+    if (sessionRow.delta > 0 || newQualifiedView) {
+      const addViews = Number(newQualifiedView);
+      await client.query(
+        "INSERT INTO episode_daily_stats (episode_id, stat_date, qualified_views, unique_viewers, watch_seconds) " +
+        "VALUES ($1,CURRENT_DATE,$2,$2,$3) ON CONFLICT (episode_id, stat_date) DO UPDATE SET " +
+        "qualified_views = episode_daily_stats.qualified_views + EXCLUDED.qualified_views, " +
+        "unique_viewers = episode_daily_stats.unique_viewers + EXCLUDED.unique_viewers, " +
+        "watch_seconds = episode_daily_stats.watch_seconds + EXCLUDED.watch_seconds",
+        [sessionRow.episode_id, addViews, sessionRow.delta]
+      );
+      await client.query(
+        "INSERT INTO project_daily_stats (project_id, stat_date, qualified_views, unique_viewers, watch_seconds) " +
+        "VALUES ($1,CURRENT_DATE,$2,$2,$3) ON CONFLICT (project_id, stat_date) DO UPDATE SET " +
+        "qualified_views = project_daily_stats.qualified_views + EXCLUDED.qualified_views, " +
+        "unique_viewers = project_daily_stats.unique_viewers + EXCLUDED.unique_viewers, " +
+        "watch_seconds = project_daily_stats.watch_seconds + EXCLUDED.watch_seconds",
+        [projectId, addViews, sessionRow.delta]
+      );
+    }
+    await client.query("COMMIT");
+    res.json({
+      watchedSeconds: sessionRow.watched_seconds,
+      positionSeconds: sessionRow.last_position_seconds,
+      qualifiedView: !!sessionRow.qualified_at,
+      newViewCounted: newQualifiedView,
+      completed
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    next(error);
+  } finally { client.release(); }
+});
+
+app.post("/api/public/watch-sessions/:id/finish", async function (req, res, next) {
+  const viewerId = cleanText(req.body && req.body.viewerId, 50).toLowerCase();
+  if (!validUuid(viewerId)) return sendError(res, 400, "Некорректный профиль зрителя.");
+  try {
+    const result = await pool.query(
+      "UPDATE watch_sessions SET finished_at = NOW() WHERE id = $1 AND viewer_id = $2 AND finished_at IS NULL RETURNING id",
+      [req.params.id, viewerId]
+    );
+    if (!result.rowCount) return sendError(res, 404, "Сеанс просмотра не найден.");
+    res.json({ ok: true });
   } catch (error) { next(error); }
 });
 
