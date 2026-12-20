@@ -96,6 +96,8 @@ const requiredServerFeatures = [
   "cleanupReplacedImage",
   "SELECT cover_url AS current_url FROM projects WHERE id = $1 FOR UPDATE",
   "SELECT thumbnail_url AS current_url FROM episodes WHERE id = $1 FOR UPDATE",
+  "SELECT image_url AS current_url FROM news WHERE id = $1 FOR UPDATE",
+  "UPDATE news SET image_url = $1, updated_at = NOW() WHERE id = $2",
   "/api/admin/episodes/:id/video-upload",
   "/api/admin/episodes/:id/subtitles"
 ];
@@ -118,6 +120,7 @@ const requiredAdminFeatures = [
   'data-image-upload="project_cover"',
   'data-image-upload="project_banner"',
   'data-image-upload="episode_thumbnail"',
+  'data-image-upload="news_image"',
   "function openProjectEditor(p)",
   "data-upload-video"
 ];
