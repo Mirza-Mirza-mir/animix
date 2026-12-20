@@ -654,13 +654,22 @@ app.post("/api/public/watch-sessions/:id/heartbeat", async function (req, res, n
         "watch_seconds = episode_daily_stats.watch_seconds + EXCLUDED.watch_seconds",
         [sessionRow.episode_id, addViews, sessionRow.delta]
       );
+      let projectUniqueViewers = 0;
+      if (newQualifiedView) {
+        const uniqueResult = await client.query(
+          "INSERT INTO project_viewers_daily (project_id, viewer_id, stat_date) VALUES ($1,$2,CURRENT_DATE) " +
+          "ON CONFLICT DO NOTHING RETURNING viewer_id",
+          [projectId, viewerId]
+        );
+        projectUniqueViewers = uniqueResult.rowCount;
+      }
       await client.query(
         "INSERT INTO project_daily_stats (project_id, stat_date, qualified_views, unique_viewers, watch_seconds) " +
-        "VALUES ($1,CURRENT_DATE,$2,$2,$3) ON CONFLICT (project_id, stat_date) DO UPDATE SET " +
+        "VALUES ($1,CURRENT_DATE,$2,$3,$4) ON CONFLICT (project_id, stat_date) DO UPDATE SET " +
         "qualified_views = project_daily_stats.qualified_views + EXCLUDED.qualified_views, " +
         "unique_viewers = project_daily_stats.unique_viewers + EXCLUDED.unique_viewers, " +
         "watch_seconds = project_daily_stats.watch_seconds + EXCLUDED.watch_seconds",
-        [projectId, addViews, sessionRow.delta]
+        [projectId, addViews, projectUniqueViewers, sessionRow.delta]
       );
     }
     await client.query("COMMIT");
