@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b0d13"><title>ANIMIX — администрирование</title>
 <style>
-:root{color-scheme:dark;--bg:#0b0d13;--panel:#151b27;--line:#29313f;--muted:#9aa5b7;--text:#f4f6fb;--accent:#c5f06b}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}.wrap{max-width:980px;margin:auto;padding:20px}.top{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 0 18px;margin-bottom:25px}.brand{font-weight:950;letter-spacing:1.5px;font-size:21px}.brand span{display:inline-grid;place-items:center;width:32px;height:32px;background:var(--accent);color:#11170b;border-radius:10px;margin-right:8px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:16px}.hidden{display:none!important}.muted{color:var(--muted);font-size:12px}.field{width:100%;background:#0d1119;color:white;border:1px solid var(--line);border-radius:10px;padding:12px;outline:none}.field:focus{border-color:var(--accent)}label{display:block;color:#cad2df;font-size:12px;margin:12px 0 6px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.btn{border:0;border-radius:10px;padding:11px 15px;background:var(--accent);color:#17200e;font-weight:800;cursor:pointer;margin-top:12px}.btn.secondary{background:#242d3b;color:white;border:1px solid var(--line)}.section-title{font-size:20px;margin:0 0 6px}.notice{padding:12px;border:1px solid #48593a;background:#20291a;color:#cfe7ad;border-radius:12px;font-size:12px;margin:12px 0}.err{color:#ffb6bd;font-size:12px;margin-top:10px}.ok{color:#c5f06b;font-size:12px;margin-top:10px}.project{border-top:1px solid var(--line);padding:14px 0}.project-head{display:flex;justify-content:space-between;align-items:start;gap:12px}.project-title{font-weight:800}.status{font-size:10px;border:1px solid #53633b;color:#d4eba6;border-radius:99px;padding:4px 8px;white-space:nowrap}.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.actions .btn{font-size:11px;padding:8px 10px;margin:0}.back{color:var(--accent);text-decoration:none;font-size:12px}.analytics-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}.analytics-card{background:#0d1119;border:1px solid var(--line);border-radius:13px;padding:13px}.analytics-card strong{display:block;font-size:23px;margin-top:8px}.analytics-columns{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;margin-top:20px}.analytics-columns h3{font-size:14px}.analytics-chart{display:flex;align-items:end;gap:6px;min-height:145px;border-bottom:1px solid var(--line);padding:10px 0}.chart-day{display:grid;grid-template-rows:100px auto auto;gap:4px;flex:1;min-width:0;text-align:center}.chart-bar-wrap{height:100%;display:flex;align-items:end;background:#0d1119;border-radius:6px;overflow:hidden}.chart-bar{width:100%;min-height:3px;background:var(--accent);border-radius:6px 6px 0 0}.chart-day b{font-size:10px}.chart-day small{font-size:9px;color:var(--muted)}.top-project{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.top-project>span{font-size:12px;color:var(--accent);font-weight:900}.top-project b,.top-project small{display:block}.top-project b{font-size:12px}.top-project small{font-size:10px;color:var(--muted);margin-top:3px}@media(max-width:620px){.wrap{padding:14px}.grid{grid-template-columns:1fr}.panel{padding:15px}.project-head{display:block}}
+:root{color-scheme:dark;--bg:#0b0d13;--panel:#151b27;--line:#29313f;--muted:#9aa5b7;--text:#f4f6fb;--accent:#c5f06b}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}.wrap{max-width:980px;margin:auto;padding:20px}.top{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:10px 0 18px;margin-bottom:25px}.brand{font-weight:950;letter-spacing:1.5px;font-size:21px}.brand span{display:inline-grid;place-items:center;width:32px;height:32px;background:var(--accent);color:#11170b;border-radius:10px;margin-right:8px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;margin-bottom:16px}.hidden{display:none!important}.muted{color:var(--muted);font-size:12px}.field{width:100%;background:#0d1119;color:white;border:1px solid var(--line);border-radius:10px;padding:12px;outline:none}.field:focus{border-color:var(--accent)}label{display:block;color:#cad2df;font-size:12px;margin:12px 0 6px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.btn{border:0;border-radius:10px;padding:11px 15px;background:var(--accent);color:#17200e;font-weight:800;cursor:pointer;margin-top:12px}.btn.secondary{background:#242d3b;color:white;border:1px solid var(--line)}.section-title{font-size:20px;margin:0 0 6px}.notice{padding:12px;border:1px solid #48593a;background:#20291a;color:#cfe7ad;border-radius:12px;font-size:12px;margin:12px 0}.err{color:#ffb6bd;font-size:12px;margin-top:10px}.ok{color:#c5f06b;font-size:12px;margin-top:10px}.project{border-top:1px solid var(--line);padding:14px 0}.project-head{display:flex;justify-content:space-between;align-items:start;gap:12px}.project-title{font-weight:800}.status{font-size:10px;border:1px solid #53633b;color:#d4eba6;border-radius:99px;padding:4px 8px;white-space:nowrap}.actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}.actions .btn{font-size:11px;padding:8px 10px;margin:0}.back{color:var(--accent);text-decoration:none;font-size:12px}.analytics-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:16px 0}.analytics-card{background:#0d1119;border:1px solid var(--line);border-radius:13px;padding:13px}.analytics-card strong{display:block;font-size:23px;margin-top:8px}.analytics-columns{display:grid;grid-template-columns:1.2fr 1fr;gap:22px;margin-top:20px}.analytics-columns h3{font-size:14px}.analytics-chart{display:flex;align-items:end;gap:6px;min-height:145px;border-bottom:1px solid var(--line);padding:10px 0}.chart-day{display:grid;grid-template-rows:100px auto auto;gap:4px;flex:1;min-width:0;text-align:center}.chart-bar-wrap{height:100%;display:flex;align-items:end;background:#0d1119;border-radius:6px;overflow:hidden}.chart-bar{width:100%;min-height:3px;background:var(--accent);border-radius:6px 6px 0 0}.chart-day b{font-size:10px}.chart-day small{font-size:9px;color:var(--muted)}.top-project{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}.top-project>span{font-size:12px;color:var(--accent);font-weight:900}.top-project b,.top-project small{display:block}.top-project b{font-size:12px}.top-project small{font-size:10px;color:var(--muted);margin-top:3px}#videoUploadStatus{margin-top:12px;padding:10px 0;overflow-wrap:anywhere}.analytics-grid{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:620px){.wrap{padding:14px}.grid{grid-template-columns:1fr}.panel{padding:15px}.project-head{display:block}}
 </style></head>
 <body><main class="wrap">
 <header class="top"><div class="brand"><span>A</span> ANIMIX <small style="font-size:11px;color:#9aa5b7;font-weight:500;letter-spacing:0"> / АДМИН</small></div><a class="back" href="./">← Вернуться в приложение</a></header>
 <section id="loginPanel" class="panel"><h1 class="section-title">Вход администратора</h1><p class="muted">Управление каталогом ANIMIX. Доступ защищён учётной записью администратора.</p><label for="email">Электронная почта</label><input id="email" class="field" type="email" autocomplete="username" placeholder="admin@example.com"><label for="password">Пароль</label><input id="password" class="field" type="password" autocomplete="current-password" placeholder="Пароль администратора"><button id="login" class="btn">Войти</button><div id="loginMessage" class="err"></div></section>
 <section id="dashboard" class="hidden">
-<div class="notice">На старте все публикации бесплатные. Здесь ты добавляешь карточки проектов, сезоны, серии и ссылки плеера Kinescope. Видео загружается в Kinescope отдельно.</div>
+<div class="notice">На старте все публикации бесплатные. Видео можно загрузить прямо из админки в Kinescope: файл отправляется напрямую в видеохранилище, а сайт показывает прогресс и статус обработки.</div>
 <section class="panel"><div class="project-head"><div><h2 class="section-title">Добавить проект</h2><p class="muted">Вертикальный сериал, горизонтальный сериал или мультфильм.</p></div><button id="logout" class="btn secondary">Выйти</button></div>
 <form id="projectForm"><label for="title">Название</label><input id="title" class="field" maxlength="160" required>
 <div class="grid"><div><label for="type">Тип контента</label><select id="type" class="field"><option value="vertical_series">Вертикальный ИИ-сериал · 9:16</option><option value="horizontal_series">Горизонтальный мультсериал · 16:9</option><option value="feature_film">Полнометражный мультфильм</option><option value="short_film">Короткометражный мультфильм</option></select></div><div><label for="age">Возрастной рейтинг</label><select id="age" class="field"><option>0+</option><option>6+</option><option selected>12+</option><option>16+</option><option>18+</option></select></div></div>
@@ -16,12 +16,13 @@
 <label for="description">Описание</label><textarea id="description" class="field" rows="4" placeholder="Краткое описание мультфильма или сериала"></textarea>
 <div class="grid"><div><label for="cover">Ссылка на постер HTTPS</label><input id="cover" class="field" type="url" placeholder="https://..."></div><div><label for="banner">Ссылка на баннер HTTPS</label><input id="banner" class="field" type="url" placeholder="https://..."></div></div>
 <button class="btn" type="submit">Добавить в каталог</button><div id="projectMessage" class="muted"></div></form></section>
-<section class="panel"><h2 class="section-title">Каталог и сезоны</h2><p class="muted">Создавай сезоны и серии. Проект можно опубликовать после проверки карточки.</p><div id="projectsList"></div></section>
+<section class="panel"><h2 class="section-title">Каталог и сезоны</h2><p class="muted">Создавай сезоны и серии. Проект можно опубликовать после проверки карточки.</p><div id="projectsList"></div><input id="videoFileInput" type="file" accept="video/*,.mp4,.mov,.m4v,.mkv,.webm,.avi" hidden><div id="videoUploadStatus" class="muted" aria-live="polite"></div><div class="actions"><button id="cancelVideoUpload" class="btn secondary" type="button" disabled>Отменить загрузку</button></div></section>
 <section class="panel"><div class="project-head"><div><h2 class="section-title">Аналитика ANIMIX</h2><p class="muted">Просмотры учитываются после 30 секунд фактического воспроизведения.</p></div><select id="analyticsPeriod" class="field" style="width:auto"><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select></div><div id="analyticsTotals" class="analytics-grid"><div class="muted">Загрузка аналитики…</div></div><div class="analytics-columns"><div><h3>Просмотры по дням</h3><div id="analyticsChart" class="analytics-chart"></div></div><div><h3>Популярные проекты</h3><div id="analyticsTop" class="analytics-top"></div></div></div></section>
 <section class="panel"><div class="project-head"><div><h2 class="section-title">Модерация</h2><p class="muted">Комментарии, ожидающие проверки, и жалобы зрителей.</p></div><button id="refreshModeration" class="btn secondary">Обновить</button></div><div id="moderationList"><p class="muted">Очередь загружается…</p></div></section>
 <section class="panel"><h2 class="section-title">Добавить новость</h2><form id="newsForm"><label for="newsTitle">Заголовок</label><input id="newsTitle" class="field" required><label for="newsBody">Текст</label><textarea id="newsBody" class="field" rows="3" required></textarea><label><input type="checkbox" id="newsPublish"> Опубликовать сразу</label><button class="btn" type="submit">Сохранить новость</button><div id="newsMessage" class="muted"></div></form></section>
 </section>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/lib.es5/browser/index.min.js" defer></script>
 <script>
 (function(){
 "use strict";
@@ -43,7 +44,7 @@ async function loadProjects(){
   $("#projectsList").innerHTML=d.items.length?d.items.map(p=>{
    const isFilm=p.project_type==="feature_film"||p.project_type==="short_film";
    const seasons=(p.seasons||[]).map(season=>{
-    const episodes=(season.episodes||[]).map(ep=>'<div class="muted" style="padding:6px 0 6px 12px;border-top:1px solid #29313f">Серия '+ep.episode_number+': '+esc(ep.title)+' · '+(ep.is_published?"опубликована":"черновик")+' · '+(ep.video_embed_url?"видео добавлено":"нет видео")+'<div class="actions"><button class="btn secondary" data-video="'+ep.id+'" data-current="'+esc(ep.video_embed_url||"")+'">Ссылка Kinescope</button><button class="btn secondary" data-episode-publish="'+ep.id+'" data-value="'+(!ep.is_published)+'" data-has-video="'+(!!ep.video_embed_url)+'">'+(ep.is_published?"Снять с публикации":"Опубликовать серию")+'</button></div></div>').join("");
+    const episodes=(season.episodes||[]).map(ep=>'<div class="muted" style="padding:6px 0 6px 12px;border-top:1px solid #29313f">Серия '+ep.episode_number+': '+esc(ep.title)+' · '+(ep.is_published?"опубликована":"черновик")+' · '+(ep.video_embed_url?"видео добавлено":"нет видео")+' · статус видео: '+esc(ep.video_processing_status||"ready")+'<div class="actions"><button class="btn secondary" data-video="'+ep.id+'" data-current="'+esc(ep.video_embed_url||"")+'">Ссылка Kinescope</button><button class="btn secondary" data-upload-video="'+ep.id+'" data-title="'+esc(ep.title)+'">Загрузить файл</button><button class="btn secondary" data-episode-publish="'+ep.id+'" data-value="'+(!ep.is_published)+'" data-has-video="'+(!!ep.video_embed_url)+'" data-video-status="'+esc(ep.video_processing_status||"ready")+'">'+(ep.is_published?"Снять с публикации":"Опубликовать серию")+'</button></div></div>').join("");
     return '<div style="padding:10px 0;border-top:1px solid #29313f"><b>'+esc(season.title)+'</b><div class="muted">Сезон '+season.season_number+'</div>'+episodes+'<div class="actions"><button class="btn secondary" data-episode="'+season.id+'" data-next="'+((season.episodes||[]).length+1)+'">＋ Добавить серию</button></div></div>';
    }).join("");
    const addContentButton=isFilm?((p.seasons||[]).length?"":'<button class="btn secondary" data-film="'+p.id+'">＋ Добавить фильм</button>'):'<button class="btn secondary" data-season="'+p.id+'">＋ Добавить сезон</button>';
@@ -69,6 +70,51 @@ async function loadAnalytics(){
  }catch(e){$("#analyticsTotals").innerHTML='<p class="err">'+esc(e.message)+'</p>'}
 }
 $("#analyticsPeriod").addEventListener("change",loadAnalytics);
+let selectedUploadEpisodeId="",selectedUploadEpisodeTitle="",activeVideoUpload=null;
+function setVideoUploadStatus(text){const el=$("#videoUploadStatus");if(el)el.textContent=text}
+async function uploadEpisodeVideo(file,episodeId,title){
+ if(!file)return;
+ if(!window.tus||typeof window.tus.Upload!=="function"){setVideoUploadStatus("Не загрузилась библиотека передачи больших файлов. Обнови страницу.");return}
+ if(!file.type.startsWith("video/")&&!/\.(mp4|mov|m4v|mkv|webm|avi)$/i.test(file.name)){setVideoUploadStatus("Выбери видеофайл MP4, MOV, MKV, WebM или AVI.");return}
+ const cancel=$("#cancelVideoUpload");if(cancel)cancel.disabled=false;
+ setVideoUploadStatus("Подготавливаю защищённую загрузку: "+file.name);
+ const upload=new window.tus.Upload(file,{
+  endpoint:"./api/admin/episodes/"+encodeURIComponent(episodeId)+"/video-upload",
+  headers:{"x-csrf-token":csrfToken},
+  retryDelays:[0,3000,5000,10000,20000],
+  chunkSize:10*1024*1024,
+  metadata:{filename:file.name,filetype:file.type||"video/mp4"},
+  storeFingerprintForResuming:true,
+  onError:error=>{
+   activeVideoUpload=null;if(cancel)cancel.disabled=true;
+   setVideoUploadStatus("Ошибка загрузки: "+(error&&error.message||"проверь соединение и повтори загрузку тем же файлом"));
+  },
+  onProgress:(uploaded,total)=>{
+   const percent=total?Math.min(100,uploaded/total*100):0;
+   setVideoUploadStatus("Загрузка «"+title+"»: "+percent.toFixed(1)+"% · "+(uploaded/1024/1024).toFixed(1)+" из "+(total/1024/1024).toFixed(1)+" МБ");
+  },
+  onSuccess:()=>{
+   activeVideoUpload=null;if(cancel)cancel.disabled=true;
+   setVideoUploadStatus("Файл загружен в Kinescope. Идёт обработка видео; публикация станет доступна после статуса ready.");
+   loadProjects();
+  }
+ });
+ activeVideoUpload=upload;
+ try{
+  const previous=await upload.findPreviousUploads();
+  if(previous.length)upload.resumeFromPreviousUpload(previous[0]);
+  upload.start();
+ }catch(error){upload.start()}
+}
+$("#videoFileInput").addEventListener("change",e=>{
+ const file=e.target.files&&e.target.files[0];if(file)uploadEpisodeVideo(file,selectedUploadEpisodeId,selectedUploadEpisodeTitle);
+ e.target.value="";
+});
+$("#cancelVideoUpload").addEventListener("click",async()=>{
+ if(!activeVideoUpload)return;
+ try{await activeVideoUpload.abort();setVideoUploadStatus("Загрузка приостановлена. Для продолжения выбери тот же файл ещё раз.")}catch(e){setVideoUploadStatus("Не удалось остановить передачу.")}
+ activeVideoUpload=null;$("#cancelVideoUpload").disabled=true;
+});
 async function loadModeration(){
  try{
   const [comments,reports]=await Promise.all([
@@ -95,7 +141,10 @@ $("#moderationList").addEventListener("click",async e=>{
 $("#projectsList").addEventListener("click",async e=>{
  const b=e.target.closest("button");if(!b)return;
  try{
-  if(b.dataset.publish){
+  if(b.dataset.uploadVideo){
+   selectedUploadEpisodeId=b.dataset.uploadVideo;selectedUploadEpisodeTitle=b.dataset.title||"Серия";
+   $("#videoFileInput").click();return;
+  }else if(b.dataset.publish){
    await api("./api/admin/projects/"+b.dataset.publish,{method:"PATCH",body:JSON.stringify({isPublished:b.dataset.value==="true"})});
    await loadProjects();
   }else if(b.dataset.archive){
@@ -126,7 +175,7 @@ $("#projectsList").addEventListener("click",async e=>{
    await api("./api/admin/episodes/"+b.dataset.video,{method:"PATCH",body:JSON.stringify({videoEmbedUrl:value.trim()||null})});
    await loadProjects();
   }else if(b.dataset.episodePublish){
-   if(b.dataset.value==="true"&&b.dataset.hasVideo!=="true"){alert("Сначала добавь ссылку на видео Kinescope.");return}
+   if(b.dataset.value==="true"&&(b.dataset.hasVideo!=="true"||b.dataset.videoStatus!=="ready")){alert("Сначала загрузи видео и дождись статуса «ready».");return}
    await api("./api/admin/episodes/"+b.dataset.episodePublish,{method:"PATCH",body:JSON.stringify({isPublished:b.dataset.value==="true"})});
    await loadProjects();
   }
