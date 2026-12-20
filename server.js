@@ -1165,11 +1165,11 @@ app.post("/api/admin/episodes/:id/subtitles", requireAdmin, requireRoles(["owner
   const extension = path.extname(file.originalname || "").toLowerCase();
   if (![".vtt",".srt"].includes(extension)) return sendError(res, 415, "Поддерживаются только файлы VTT и SRT.");
   if (file.buffer.includes(0)) return sendError(res, 415, "Файл субтитров должен быть текстовым.");
-  const subtitleText = file.buffer.toString("utf8").replace(/^\\uFEFF/, "");
-  if (extension === ".vtt" && !/^WEBVTT(?:[ \\t].*)?$/m.test(subtitleText.slice(0, 200))) {
+  const subtitleText = file.buffer.toString("utf8").replace(/^\uFEFF/, "");
+  if (extension === ".vtt" && !/^WEBVTT(?:[ \t].*)?$/m.test(subtitleText.slice(0, 200))) {
     return sendError(res, 415, "Файл VTT должен начинаться с заголовка WEBVTT.");
   }
-  if (extension === ".srt" && !/\\d{2}:\\d{2}:\\d{2}[,.]\\d{3}\\s+-->\\s+\\d{2}:\\d{2}:\\d{2}[,.]\\d{3}/.test(subtitleText)) {
+  if (extension === ".srt" && !/\d{2}:\d{2}:\d{2}[,.]\d{3}\s+-->\s+\d{2}:\d{2}:\d{2}[,.]\d{3}/.test(subtitleText)) {
     return sendError(res, 415, "Файл SRT не содержит корректных временных меток.");
   }
   const apiToken = String(process.env.KINESCOPE_API_TOKEN || "").trim();
