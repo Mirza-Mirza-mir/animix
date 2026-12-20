@@ -85,6 +85,7 @@ async function uploadEpisodeVideo(file,episodeId,title){
   retryDelays:[0,3000,5000,10000,20000],
   chunkSize:10*1024*1024,
   metadata:{filename:file.name,filetype:file.type||"video/mp4"},
+  fingerprint:async(blob)=>["animix",episodeId,blob.name||file.name,blob.size||file.size,blob.lastModified||file.lastModified||0].join("::"),
   storeFingerprintForResuming:true,
   onError:error=>{
    activeVideoUpload=null;if(cancel)cancel.disabled=true;
