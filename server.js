@@ -901,6 +901,41 @@ app.post("/api/admin/projects/:id/seasons", requireAdmin, requireCsrf, async fun
     next(error);
   }
 });
+app.post("/api/admin/projects/:id/film", requireAdmin, requireRoles(["owner","admin","editor"]), requireCsrf, async function (req, res, next) {
+  const title = cleanText(req.body && req.body.title, 160);
+  const description = cleanText(req.body && req.body.description, 3000);
+  const durationSeconds = req.body && req.body.durationSeconds !== "" && req.body.durationSeconds != null ? Number(req.body.durationSeconds) : null;
+  if (!title) return sendError(res, 400, "Укажите название фильма.");
+  if (durationSeconds !== null && (!Number.isInteger(durationSeconds) || durationSeconds < 0 || durationSeconds > 86400)) return sendError(res, 400, "Проверьте продолжительность.");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const project = await client.query("SELECT project_type FROM projects WHERE id = $1 FOR UPDATE", [req.params.id]);
+    if (!project.rowCount) { await client.query("ROLLBACK"); return sendError(res, 404, "Проект не найден."); }
+    if (!["feature_film","short_film"].includes(project.rows[0].project_type)) {
+      await client.query("ROLLBACK");
+      return sendError(res, 400, "Для сериалов используйте сезоны и серии.");
+    }
+    const existing = await client.query("SELECT 1 FROM seasons WHERE project_id = $1", [req.params.id]);
+    if (existing.rowCount) { await client.query("ROLLBACK"); return sendError(res, 409, "Раздел фильма уже существует."); }
+    const seasonId = crypto.randomUUID();
+    const episodeId = crypto.randomUUID();
+    const season = await client.query(
+      "INSERT INTO seasons (id, project_id, season_number, title) VALUES ($1,$2,1,'Фильм') RETURNING id, project_id, season_number, title",
+      [seasonId, req.params.id]
+    );
+    const episode = await client.query(
+      "INSERT INTO episodes (id, season_id, episode_number, title, description, duration_seconds, primary_language, is_published) VALUES ($1,$2,1,$3,$4,$5,'ru',FALSE) RETURNING id, season_id, episode_number, title, description, duration_seconds, is_published",
+      [episodeId, seasonId, title, description, durationSeconds]
+    );
+    await client.query("COMMIT");
+    res.status(201).json({ season: season.rows[0], episode: episode.rows[0] });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    next(error);
+  } finally { client.release(); }
+});
+
 app.post("/api/admin/seasons/:id/episodes", requireAdmin, requireCsrf, async function (req, res, next) {
   try {
     const episodeNumber = Number(req.body && req.body.episodeNumber);
