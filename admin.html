@@ -23,7 +23,7 @@
 <section class="panel"><h2 class="section-title">Каталог и сезоны</h2><p class="muted">Создавай сезоны и серии. Проект можно опубликовать после проверки карточки.</p><div id="projectsList"></div><input id="imageFileInput" type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/avif" hidden><input id="videoFileInput" type="file" accept="video/*,.mp4,.mov,.m4v,.mkv,.webm,.avi" hidden><input id="subtitleFileInput" type="file" accept=".vtt,.srt,text/vtt,application/x-subrip" hidden><label for="subtitleLanguageInput">Язык загружаемых субтитров (две буквы)</label><input id="subtitleLanguageInput" class="field" maxlength="2" value="ru" placeholder="ru"><div id="videoUploadStatus" class="muted" aria-live="polite"></div><div class="actions"><button id="cancelVideoUpload" class="btn secondary" type="button" disabled>Отменить загрузку</button></div></section>
 <section class="panel"><div class="project-head"><div><h2 class="section-title">Аналитика ANIMIX</h2><p class="muted">Просмотры учитываются после 30 секунд фактического воспроизведения.</p></div><select id="analyticsPeriod" class="field" style="width:auto"><option value="7">7 дней</option><option value="30">30 дней</option><option value="90">90 дней</option></select></div><div id="analyticsTotals" class="analytics-grid"><div class="muted">Загрузка аналитики…</div></div><div class="analytics-columns"><div><h3>Просмотры по дням</h3><div id="analyticsChart" class="analytics-chart"></div></div><div><h3>Популярные проекты</h3><div id="analyticsTop" class="analytics-top"></div></div></div></section>
 <section class="panel"><div class="project-head"><div><h2 class="section-title">Модерация</h2><p class="muted">Комментарии, ожидающие проверки, и жалобы зрителей.</p></div><button id="refreshModeration" class="btn secondary">Обновить</button></div><div id="moderationList"><p class="muted">Очередь загружается…</p></div></section>
-<section class="panel"><h2 class="section-title">Добавить новость</h2><form id="newsForm"><label for="newsTitle">Заголовок</label><input id="newsTitle" class="field" required><label for="newsBody">Текст</label><textarea id="newsBody" class="field" rows="3" required></textarea><label><input type="checkbox" id="newsPublish"> Опубликовать сразу</label><button class="btn" type="submit">Сохранить новость</button><div id="newsMessage" class="muted"></div></form></section>
+<section class="panel"><h2 class="section-title">Добавить новость</h2><form id="newsForm"><input type="hidden" id="newsImageId"><label for="newsTitle">Заголовок</label><input id="newsTitle" class="field" required><label for="newsBody">Текст</label><textarea id="newsBody" class="field" rows="3" required></textarea><label for="newsImageUrl">Изображение новости (HTTPS-ссылка или загрузка)</label><div class="media-upload-row"><input id="newsImageUrl" class="field" type="url" placeholder="https://..."><button id="uploadNewsImage" class="btn secondary" type="button" data-image-upload="news_image" disabled>Загрузить изображение</button></div><label><input type="checkbox" id="newsPublish"> Опубликовать сразу</label><button class="btn" type="submit">Сохранить новость</button><div id="newsMessage" class="muted"></div></form></section>
 </section>
 </main>
 <script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/lib.es5/browser/index.min.js" defer></script>
@@ -207,9 +207,11 @@ document.addEventListener("click",e=>{
   selectedImageInputId=button.dataset.imageUpload==="project_cover"?"editCover":"editBanner";
  }else if(button.dataset.imageUpload==="episode_thumbnail"){
   selectedImageTargetId=$("#editEpisodeId").value;selectedImageInputId="editEpisodeThumbnail";
+ }else if(button.dataset.imageUpload==="news_image"){
+  selectedImageTargetId=$("#newsImageId").value;selectedImageInputId="newsImageUrl";
  }else return;
  selectedImageTargetType=button.dataset.imageUpload;
- if(!selectedImageTargetId){alert("Сначала сохрани проект или серию.");return}
+ if(!selectedImageTargetId){alert("Сначала сохрани материал, затем загружай изображение.");return}
  $("#imageFileInput").click();
 });
 let selectedUploadEpisodeId="",selectedUploadEpisodeTitle="",activeVideoUpload=null;let selectedSubtitleEpisodeId="";
@@ -339,7 +341,21 @@ $("#projectsList").addEventListener("click",async e=>{
   }
  }catch(err){alert(err.message)}
 });
-$("#newsForm").addEventListener("submit",async e=>{e.preventDefault();try{await api("./api/admin/news",{method:"POST",body:JSON.stringify({title:$("#newsTitle").value,body:$("#newsBody").value,isPublished:$("#newsPublish").checked})});e.currentTarget.reset();message($("#newsMessage"),"Новость сохранена.",true)}catch(err){message($("#newsMessage"),err.message,false)}});
+$("#newsForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ try{
+  const imageUrl=$("#newsImageUrl").value.trim();
+  const created=await api("./api/admin/news",{method:"POST",body:JSON.stringify({
+   title:$("#newsTitle").value,body:$("#newsBody").value,imageUrl,
+   isPublished:$("#newsPublish").checked
+  })});
+  e.currentTarget.reset();
+  $("#newsImageId").value=created.item.id;
+  $("#newsImageUrl").value=imageUrl;
+  $("#uploadNewsImage").disabled=false;
+  message($("#newsMessage"),"Новость сохранена. Теперь можно добавить к ней изображение.",true);
+ }catch(err){message($("#newsMessage"),err.message,false)}
+});
 checkSession();
 })();
 </script></body></html>
