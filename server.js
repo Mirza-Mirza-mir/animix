@@ -326,8 +326,8 @@ app.put("/api/public/projects/:slug/reaction", engagementLimiter, async function
     const delta = Number(newLike) - Number(oldLike);
     if (delta !== 0) {
       await client.query(
-        "INSERT INTO project_daily_stats (project_id, stat_date, likes) VALUES ($1,CURRENT_DATE,$2) " +
-        "ON CONFLICT (project_id, stat_date) DO UPDATE SET likes = GREATEST(0, project_daily_stats.likes + EXCLUDED.likes)",
+        "INSERT INTO project_daily_stats (project_id, stat_date, likes) VALUES ($1,CURRENT_DATE,GREATEST($2,0)) " +
+        "ON CONFLICT (project_id, stat_date) DO UPDATE SET likes = GREATEST(0, project_daily_stats.likes + $2)",
         [projectId, delta]
       );
     }
@@ -851,8 +851,8 @@ app.patch("/api/admin/moderation/comments/:id", requireAdmin, requireCsrf, async
     if (wasPublic !== isPublic) {
       const delta = isPublic ? 1 : -1;
       await client.query(
-        "INSERT INTO project_daily_stats (project_id, stat_date, comments) VALUES ($1,$2,$3) " +
-        "ON CONFLICT (project_id, stat_date) DO UPDATE SET comments = GREATEST(0, project_daily_stats.comments + EXCLUDED.comments)",
+        "INSERT INTO project_daily_stats (project_id, stat_date, comments) VALUES ($1,$2,GREATEST($3,0)) " +
+        "ON CONFLICT (project_id, stat_date) DO UPDATE SET comments = GREATEST(0, project_daily_stats.comments + $3)",
         [before.project_id, before.created_at.toISOString().slice(0,10), delta]
       );
     }
@@ -896,10 +896,12 @@ app.patch("/api/admin/moderation/reports/:id", requireAdmin, requireCsrf, async 
       [status, req.session.adminId, req.params.id]
     );
     if (!result.rowCount) return sendError(res, 404, "Жалоба не найдена.");
-    await pool.query(
-      "INSERT INTO moderation_actions (id, moderator_id, target_type, target_id, action) VALUES ($1,$2,'report',$3,$4)",
-      [crypto.randomUUID(), req.session.adminId, req.params.id, status === "resolved" ? "resolve_report" : status === "dismissed" ? "dismiss_report" : "hide"]
-    );
+    if (status === "resolved" || status === "dismissed") {
+      await pool.query(
+        "INSERT INTO moderation_actions (id, moderator_id, target_type, target_id, action) VALUES ($1,$2,'report',$3,$4)",
+        [crypto.randomUUID(), req.session.adminId, req.params.id, status === "resolved" ? "resolve_report" : "dismiss_report"]
+      );
+    }
     res.json({ item: result.rows[0] });
   } catch (error) { next(error); }
 });
