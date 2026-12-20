@@ -100,7 +100,13 @@ $("#createContentForm").addEventListener("submit",async e=>{
   }
   message($("#createContentMessage"),mode==="season"?"Сезон создан.":mode==="film"?"Фильм добавлен.":"Серия добавлена. Теперь загрузи видеофайл.",true);
   await loadProjects();
-  if(mode==="season")$("#createContentPanel").classList.add("hidden");
+  if(mode==="episode"){
+   $("#contentNumber").value=String(Number($("#contentNumber").value||1)+1);
+   $("#contentTitle").value="";$("#contentDescription").value="";$("#contentDuration").value="";
+   $("#contentTitle").focus();
+  }else{
+   $("#createContentPanel").classList.add("hidden");
+  }
  }catch(err){message($("#createContentMessage"),err.message,false)}
 });
 $("#editProjectForm").addEventListener("submit",async e=>{
